@@ -63,6 +63,12 @@ class Plan:
         else:
             self.changes[path] = (before, after)
 
+    def remove(self, path):
+        self.check(path)
+        before = read(path)
+        if before:
+            self.changes[path] = (before, None)
+
     def copy(self, source, target, merge=None):
         self.add(target, source.read_bytes(), bool(source.stat().st_mode & 0o100), merge)
 
@@ -94,7 +100,10 @@ class Plan:
                 self.check(path)
                 if read(path) != before:
                     raise ValueError(f"{path} mudou durante a instalação.")
-                write(path, after)
+                if after is None:
+                    path.unlink()
+                else:
+                    write(path, after)
                 written.append(path)
         except (OSError, ValueError, KeyboardInterrupt):
             for path in reversed(written):

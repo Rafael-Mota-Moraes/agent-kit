@@ -4,6 +4,21 @@ O Agent Kit reúne minhas instruções, skills e personalizações para assisten
 
 [Primeira instalação](#instalação-interativa) · [Componentes](#o-que-instalar) · [Atualização](#atualizar-o-kit) · [Backup](#backup-e-restauração) · [Uso sem instalar](#usar-em-outro-ambiente) · [Solução de problemas](#solução-de-problemas)
 
+## Agente pessoal local
+
+O [guia do serviço](RUNTIME.md) cobre memória compartilhada, integração com os clientes,
+fontes, cotas, backup e restauração. O serviço em Go é opcional. Os perfis anteriores
+continuam disponíveis sem instalar o serviço.
+
+~~~sh
+./install.sh --dry-run --personal --boot
+~~~
+
+Confira clientes e fontes na prévia. A opção `--personal` inclui históricos existentes.
+Para começar apenas com conversas novas, selecione os clientes explicitamente
+com `./install.sh --activate runtime codex opencode`. O processamento autônomo
+por assinatura exige a opção adicional `--background-codex`.
+
 ## Instalação interativa
 
 Em uma máquina nova, use um terminal Linux com Git e Python 3.11 ou mais recente. O repositório é **privado**. Autentique o Git com uma conta que tenha acesso a `Rafael-Mota-Moraes/agent-kit`. Execute os comandos como usuário comum, sem `sudo`.
@@ -33,7 +48,7 @@ O menu começa com todas as opções desmarcadas. Ao navegar, leia a descrição
 
 Em um terminal simples, digite os números separados por espaços, por exemplo `1 3`, e pressione **Enter**. Confira as marcações e envie uma linha vazia para revisar.
 
-**O instalador aplica as personalizações do repositório.** Ele avisa sobre comandos ausentes. Instale os programas de terceiros e configure contas, serviços, plugins e conexões MCP separadamente. A instalação não baixa modelos, não inicia agentes e não transfere conversas ou memórias.
+**O instalador aplica as personalizações do repositório.** Ele avisa sobre comandos ausentes. Instale os programas de terceiros e configure contas, serviços, plugins e conexões MCP separadamente. Os perfis individuais de personalização não baixam modelos nem transferem conversas. A seleção do serviço e suas fontes é descrita no guia do agente pessoal.
 
 ### O que instalar
 
@@ -41,6 +56,8 @@ Para começar com um cliente, marque `codex` ou `opencode`. Para usar o gerente 
 
 | Opção | O que muda nos caminhos padrão |
 | --- | --- |
+| `runtime` | Compila o núcleo (Go 1.25+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
+| `claude` | Inclui o serviço, instruções e hooks para Claude Code. |
 | `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
 | `codex` | Integra instruções em `~/.codex/AGENTS.md` e instala as skills em `~/.codex/skills/`. Preserva o gerente completo já instalado. |
 | `opencode` | Instala instruções com as [regras do Jev](adapters/opencode/jev.md) e skills em `~/.config/opencode/`. O atalho `~/.opencode/bin/opencode2` espera `opencode` na mesma pasta. |
