@@ -19,6 +19,12 @@ recuperar essas instruções.
 
 A [extensão](extensions/usagebar-opencode) acrescenta o cartão do OpenCode, lê métricas do banco local em modo de leitura e consulta cotas pela CLI. O painel base e `tray_model.py` vêm de [AI Usage Bar 1.48.1](https://github.com/akitaonrails/ai-usagebar). A [licença do projeto original](extensions/usagebar-opencode/LICENSE.upstream) acompanha o patch.
 
+No Cinnamon, mantenha a inicialização automática dos dois programas. Com
+`./install.sh indicator tray`, o AI Usage Bar publica o resumo e os comandos
+de painel, atualização e terminal no barramento D-Bus da sessão. O ícone
+separado fica oculto quando o robô assume o menu. Se apenas um dos dois
+estiver ativo, ele continua funcionando sozinho.
+
 Para montar uma cópia separada, defina `USAGEBAR_SRC` com a raiz dos fontes dessa versão e rode a partir da raiz do kit.
 
 ~~~sh
@@ -31,6 +37,8 @@ Para montar uma cópia separada, defina `USAGEBAR_SRC` com a raiz dos fontes des
   cp extensions/usagebar-opencode/ai_usagebar_opencode.py dist/tray/
   git -C dist/tray apply --check "$PWD/extensions/usagebar-opencode/tray.patch"
   git -C dist/tray apply "$PWD/extensions/usagebar-opencode/tray.patch"
+  git -C dist/tray apply "$PWD/extensions/usagebar-opencode/indicator.patch"
+  git -C dist/tray apply "$PWD/extensions/usagebar-opencode/window.patch"
 )
 ~~~
 

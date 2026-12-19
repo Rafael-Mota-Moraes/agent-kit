@@ -35,7 +35,7 @@ ITEMS = (
     Item("zsh", "Herdr · integração com Zsh", "Acrescenta a função codex ao .zshenv para terminais do Herdr.", ("hc", "codex", "zsh")),
     Item("appearance", "Herdr · aparência", "Aplica o tema escuro e ajustes de som, fonte e espaçamento do terminal.", ("herdr-app",)),
     Item("memory", "AI Memory · preferências", "Aplica idioma inglês e limites de consolidação. Não ativa serviço, coleta ou hooks.", ("ai-memory",)),
-    Item("tray", "AI Usage Bar · painel do OpenCode", "Adiciona o cartão ao painel Cinnamon 1.48.1. Requer o painel local ou USAGEBAR_SRC.", ("ai-usagebar", "opencode")),
+    Item("tray", "AI Usage Bar · painel de consumo", "Inclui o cartão do OpenCode e integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar", "opencode")),
     Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai, OpenRouter e Anthropic nas preferências pessoais.", ("ai-usagebar",)),
     Item("qwen", "Qwen · comando local", "Instala o comando qwen e exemplos do OpenCode, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
     Item("runtime", "Agente pessoal · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
@@ -56,9 +56,15 @@ def tray(plan, bindir, temp):
     target = temp / launcher.name
     shutil.copyfile(launcher, target)
     patched = "3420bafc169565b2a375b34e0e92ef9846abfb17f922a545da3cf3aa2b482108"
-    if sha256(target.read_bytes()).hexdigest() != patched:
+    integrated = "e2e725aec4e08beda08c820a602b72eeb217ffc39a95c7af44889ee3a950f3d6"
+    movable = "9e73721d4b1f08bd40c846f9121e3f381dd0d24b06effbc92bdeb293837918e5"
+    if sha256(target.read_bytes()).hexdigest() not in (patched, integrated, movable):
         subprocess.run(["git", "apply", extension / "tray.patch"], cwd=temp, check=True)
-    if (sha256(target.read_bytes()).hexdigest() != patched or
+    if sha256(target.read_bytes()).hexdigest() == patched:
+        subprocess.run(["git", "apply", extension / "indicator.patch"], cwd=temp, check=True)
+    if sha256(target.read_bytes()).hexdigest() == integrated:
+        subprocess.run(["git", "apply", extension / "window.patch"], cwd=temp, check=True)
+    if (sha256(target.read_bytes()).hexdigest() != movable or
             sha256(model.read_bytes()).hexdigest() != "aecbd919fa05149ee3eb9b9c3e63cf7d40cea61fe603742bd29a164ba00fda72"):
         raise ValueError("Painel diferente da versão 1.48.1. Confira USAGEBAR_SRC ou desmarque tray.")
     plan.copy(model, bindir / model.name)

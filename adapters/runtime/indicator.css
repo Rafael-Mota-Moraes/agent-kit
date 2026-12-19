@@ -1,0 +1,140 @@
+menu.agent-kit {
+    background: linear-gradient(to bottom, #161020, #0e0c13 25%);
+    border: 1px solid #352944;
+    border-radius: 18px;
+    padding: 8px;
+    color: #f6f2ff;
+    font-family: "Inter", sans-serif;
+    font-size: 13px;
+}
+.agent-kit menuitem, .agent-kit label, .agent-kit image {
+    background: none;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    color: #ede9f9;
+    -gtk-icon-shadow: none;
+}
+.agent-kit menuitem {
+    padding: 0;
+    margin: 0;
+    border-radius: 11px;
+}
+.agent-kit menuitem.action { padding: 10px 13px; }
+.agent-kit menuitem.action:hover { background: #241a32; }
+.agent-kit .action image, .agent-kit .link { color: #bf9aff; }
+.agent-kit .title { font-weight: 700; font-size: 19px; }
+.agent-kit .state {
+    background: #271a3b;
+    color: #d5b7ff;
+    border: 1px solid #40295e;
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-weight: 600;
+    font-size: 12px;
+}
+.agent-kit .attention { background: #563586; color: white; }
+.agent-kit .offline { background: #241f2b; color: #d4cbdc; }
+.agent-kit .summary { padding: 9px 14px 16px; }
+.agent-kit .metrics { margin: 4px 0; }
+.agent-kit .metric + .metric { border-left: 1px solid #2c2536; }
+.agent-kit .number { font-weight: 600; font-size: 22px; }
+.agent-kit .caption, .agent-kit .faint { color: #b5adc5; font-size: 12px; }
+.agent-kit .faint { color: #a198b2; }
+.agent-kit .notice { color: #dfc3ff; font-weight: 600; }
+.agent-kit menuitem.usage {
+    margin: 0 5px 7px;
+    padding: 16px;
+    border: 1px solid #3c2c54;
+    border-radius: 14px;
+    background: linear-gradient(125deg, #241936, #191423 80%);
+}
+.agent-kit menuitem.usage:hover {
+    border-color: #8859cd;
+    background: linear-gradient(125deg, #302049, #21182e 80%);
+}
+.agent-kit .section { font-weight: 700; font-size: 14px; }
+.agent-kit .link { font-weight: 600; font-size: 12px; }
+.agent-kit .value { color: #d8c3ff; font-weight: 600; }
+.agent-kit progressbar, .agent-kit progressbar trough, .agent-kit progressbar progress {
+    border: 0;
+    box-shadow: none;
+    min-height: 6px;
+    border-radius: 6px;
+}
+.agent-kit progressbar trough { background: #3a2e4e; }
+.agent-kit progressbar progress { background: linear-gradient(to right, #8e52ff, #cc9fff); }
+.agent-kit .rule { background: #2b2336; min-height: 1px; margin: 4px 12px; }
+.agent-kit .summary image:disabled { -gtk-icon-effect: none; opacity: 1; }
+
+/* O painel de uso roda em outro processo GTK. */
+window.kit-usage, .kit-usage viewport {
+    background: #0e0c13;
+    color: #eeeafa;
+    font-family: "Inter", sans-serif;
+}
+.kit-usage headerbar {
+    background: #171121;
+    color: #f3effc;
+    border-bottom: 1px solid #342843;
+    box-shadow: none;
+    text-shadow: none;
+    min-height: 40px;
+}
+.kit-usage headerbar .title { font-size: 14px; font-weight: 600; }
+.kit-usage .scroll-container { padding: 16px 18px; }
+.kit-usage .provider-header { padding: 0 3px 9px; }
+.kit-usage .provider-title { color: #faf8ff; font-size: 17px; }
+.kit-usage .plan-badge, .kit-usage .provider-initials { color: #c7a6ff; font-size: 12px; }
+.kit-usage .metric-panel {
+    border-radius: 15px;
+    border: 1px solid #362a49;
+    background: linear-gradient(135deg, #211831, #17121f 85%);
+    padding: 13px 16px;
+}
+.kit-usage .metric-label, .kit-usage .disconnected-label {
+    color: #f3effc;
+    font-size: 13px;
+    font-weight: 600;
+}
+.kit-usage .metric-detail, .kit-usage .subtitle-label, .kit-usage .status-label {
+    color: #bab0ce;
+    font-size: 12px;
+}
+.kit-usage .section-label, .kit-usage .metric-value {
+    color: #d5baff;
+    font-size: 12px;
+    font-weight: 600;
+}
+.kit-usage .pace-warning, .kit-usage .error-label, .kit-usage .pace-near {
+    color: #edbcff;
+    font-weight: 600;
+}
+.kit-usage progressbar trough, .kit-usage progressbar progress {
+    background: #3a2e4e;
+    min-height: 6px;
+    border: 0;
+    box-shadow: none;
+    border-radius: 6px;
+}
+.kit-usage progressbar progress { background: linear-gradient(to right, #8845ff, #bf99ff); }
+.kit-usage .meter-red progressbar progress { background: linear-gradient(to right, #a761fa, #f1baff); }
+.kit-usage .footer-box { background: #15111e; border-color: #342843; padding: 12px 18px; }
+.kit-usage button {
+    background: none;
+    border-radius: 9px;
+    border: 0;
+    box-shadow: none;
+    color: #cbaaff;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.kit-usage button:hover { background: #332644; }
+.kit-usage button.tui-btn {
+    background: #6735be;
+    color: #fff;
+    padding: 8px 14px;
+    font-weight: 600;
+}
+.kit-usage button.tui-btn:hover { background: #7944d7; }
+.kit-usage scrollbar slider { background: #76569f; }

@@ -1,0 +1,141 @@
+--- a/ai-usagebar-tray
++++ b/ai-usagebar-tray
+@@ -16,5 +16,5 @@
+ from datetime import datetime
+ 
+-from ai_usagebar_opencode import CARD_ID, local_card, with_local_card, share_usage
++from ai_usagebar_opencode import CARD_ID, local_card, with_local_card, share_usage, dashboard_position
+ from tray_model import metric_display, metric_usage_label, is_not_connected, connection_help, metric_pace, meter_color, report_sections, summary_lines, icon_label, icon_tooltip, tr, installed_binary, dashboard_entries
+ 
+@@ -235,16 +235,11 @@
+         self.tray_app = tray_app
+         self.set_default_size(440, 560)
+-        self.set_position(Gtk.WindowPosition.CENTER)
+         self.set_icon_name(ICON_NAME)
+-        self.set_skip_taskbar_hint(True)
+-        self.set_skip_pager_hint(True)
+-        self.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+-        self.set_keep_above(True)
+-        self.focused_since_open = False
+-        self.focus_started_at = 0.0
+-        self.focus_retry_pending = False
++        self.saved_position = None
++        titlebar = Gtk.HeaderBar(title="AI Usage Bar", show_close_button=True)
++        titlebar.set_decoration_layout(":close")
++        self.set_titlebar(titlebar)
+         self.connect("delete-event", self.on_close)
+-        self.connect("focus-in-event", self.on_focus_in)
+-        self.connect("focus-out-event", self.on_focus_out)
++        self.connect("key-press-event", self.on_key_press)
+ 
+         # Style provider
+@@ -303,30 +298,26 @@
+ 
+     def on_close(self, widget, event):
++        self.saved_position = self.get_position()
+         self.hide()
+-        return True  # Don't destroy window, keep running in tray
+-
+-    def on_focus_in(self, widget, event):
+-        self.focused_since_open = True
+-        self.focus_started_at = time.monotonic()
++        return True
++
++    def on_key_press(self, widget, event):
++        if event.keyval == Gdk.KEY_Escape:
++            self.close()
++            return True
+         return False
+ 
+-    def on_focus_out(self, widget, event):
+-        # The panel can receive focus and lose it again while the status
+-        # applet finishes its click. That transition is not an outside click.
+-        if self.focused_since_open and time.monotonic() - self.focus_started_at < 0.25:
+-            if not self.focus_retry_pending:
+-                self.focus_retry_pending = True
+-                GLib.timeout_add(75, self.retry_focus)
+-            return False
+-        if self.focused_since_open:
+-            self.hide()
+-            self.focused_since_open = False
+-        return False
+-
+-    def retry_focus(self):
+-        self.focus_retry_pending = False
+-        if self.is_visible() and not self.is_active():
+-            self.present()
+-        return False
++    def place_dashboard(self):
++        display = self.get_display()
++        _, x, y = display.get_default_seat().get_pointer().get_position()
++        monitor = display.get_monitor_at_point(x, y)
++        if not monitor:
++            return
++        area = monitor.get_workarea()
++        self.get_titlebar().show_all()
++        self.get_child().show_all()
++        width, height = self.get_size()
++        height += self.get_titlebar().get_preferred_height().natural_height
++        self.move(*dashboard_position(area, width, height, self.saved_position))
+ 
+     def render_data(self, data):
+@@ -539,5 +530,5 @@
+             self.status_icon = Gtk.StatusIcon.new_from_icon_name(ICON_NAME)
+             self.status_icon.set_tooltip_text(tr("AI Usage Bar — open dashboard", "AI Usage Bar — abrir painel"))
+-            self.status_icon.connect("activate", lambda icon: self.toggle_window(near_pointer=True))
++            self.status_icon.connect("activate", lambda icon: self.toggle_window())
+             self.status_icon.connect("popup-menu", self.on_popup_menu)
+             self.status_icon.set_visible(True)
+@@ -603,5 +594,5 @@
+     def on_xapp_activate(self, icon, button, activate_time):
+         if button == Gdk.BUTTON_PRIMARY:
+-            self.toggle_window(near_pointer=True, activate_time=activate_time)
++            self.toggle_window(activate_time=activate_time)
+ 
+     def on_popup_menu(self, icon, button, activate_time):
+@@ -621,16 +612,14 @@
+             self.indicator.set_label(label, "100%")
+ 
+-    def toggle_window(self, near_pointer=False, activate_time=Gdk.CURRENT_TIME):
++    def toggle_window(self, activate_time=Gdk.CURRENT_TIME):
+         if self.window.is_visible() and self.window.is_active():
+-            self.window.hide()
++            self.window.close()
+         else:
+-            self.show_window(near_pointer, activate_time)
+-
+-    def show_window(self, near_pointer=False, activate_time=Gdk.CURRENT_TIME):
+-        self.window.focused_since_open = False
+-        self.window.focus_started_at = 0.0
+-        self.window.show_all()
+-        if near_pointer:
+-            self.position_window_near_pointer()
++            self.show_window(activate_time)
++
++    def show_window(self, activate_time=Gdk.CURRENT_TIME):
++        if not self.window.is_visible():
++            self.window.place_dashboard()
++            self.window.show_all()
+         native = self.window.get_window()
+         if activate_time == Gdk.CURRENT_TIME and GdkX11 and native:
+@@ -640,20 +629,4 @@
+                 pass
+         self.window.present_with_time(activate_time)
+-
+-    def position_window_near_pointer(self):
+-        display = Gdk.Display.get_default()
+-        _, pointer_x, pointer_y = display.get_default_seat().get_pointer().get_position()
+-        monitor = display.get_monitor_at_point(pointer_x, pointer_y)
+-        area = monitor.get_workarea() if monitor else Gdk.Screen.get_default().get_monitor_geometry(0)
+-        width, height = self.window.get_size()
+-        left = area.x
+-        top = area.y
+-        right = left + area.width
+-        bottom = top + area.height
+-        x = max(left, min(pointer_x - width // 2, right - width))
+-        y = pointer_y - height - 12
+-        if y < top:
+-            y = min(pointer_y + 12, bottom - height)
+-        self.window.move(x, max(top, y))
+ 
+     def launch_tui(self):

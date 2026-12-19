@@ -140,12 +140,21 @@ Terminal=false
 """
     files = {
         launcher: (BASE / "indicator.py").read_bytes(),
+        data / "icons/indicator.css": (BASE / "indicator.css").read_bytes(),
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
     robot = (BASE / "robot.svg").read_bytes()
-    colors = {"ready": "#59e3a6", "busy": "#65bcff", "attention": "#ffbe46", "offline": "#ff727c"}
-    for state, color in colors.items():
-        files[data / f"icons/agent-kit-{state}.svg"] = robot.replace(b"#59e3a6", color.encode())
+    faces = {
+        "ready": b"M15 21v4M25 21v4",
+        "busy": b"M14 23v.1M20 23v.1M26 23v.1",
+        "attention": b"M20 19v4M20 27v.1",
+        "offline": b"M13 24h4M23 24h4",
+    }
+    for state, eyes in faces.items():
+        svg = robot.replace(faces["ready"], eyes)
+        if state == "offline":
+            svg = svg.replace(b"#c29aff", b"#92859f").replace(b"#8d54fb", b"#57486d")
+        files[data / f"icons/agent-kit-{state}.svg"] = svg
     return files
 
 

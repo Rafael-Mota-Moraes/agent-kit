@@ -73,14 +73,15 @@ outros hooks, os clientes, o gerente e a configuração de linger.
 
 ## Indicador do Cinnamon
 
-O robô na bandeja mostra o estado do serviço. Verde indica que está disponível,
-azul indica trabalho em segundo plano, amarelo sinaliza avisos ou falhas e
-vermelho indica que a última consulta ficou sem resposta. Passe o mouse para
+O robô e os painéis usam preto e roxo. Os olhos do robô indicam o estado do
+serviço. Olhos abertos indicam disponibilidade, três pontos indicam trabalho
+em segundo plano, uma exclamação sinaliza avisos ou falhas e olhos fechados
+indicam que a última consulta ficou sem resposta. Passe o mouse para
 ler o estado ou clique para conferir sessões, fila, registros e o último backup.
 O serviço pode estar disponível enquanto há tarefas aguardando cota ou ociosidade.
 
-O indicador consulta apenas `agent-kit status` a cada 15 segundos. Não chama
-modelos nem exibe textos do palácio. Para investigar um alerta, execute
+O indicador consulta `agent-kit status` a cada 15 segundos. Não chama modelos
+nem exibe textos do palácio. Para investigar um alerta, execute
 `agent-kit doctor` ou consulte os avisos com `agent-kit inbox`.
 
 Requer o applet de status XApp e o Python do sistema com PyGObject, GTK 3 e
@@ -89,6 +90,17 @@ Na primeira instalação, inclua `--activate` para ligar o serviço. O ícone ap
 no próximo login do Cinnamon ou ao executar `~/.local/bin/agent-kit-indicator`.
 Ocultá-lo mantém o serviço ativo. A opção `--remove-runtime` também remove
 os arquivos gerenciados do indicador.
+
+Com o [AI Usage Bar](INTEGRATIONS.md#ai-usage-bar) instalado, use
+`./install.sh indicator tray` e reinicie os dois indicadores ou faça login
+novamente. Clique na seção **AI Usage Bar** do robô para abrir o painel completo.
+No Cinnamon com X11, a janela abre no canto inferior direito da área útil.
+Arraste pela barra de título para movê-la. Ela permanece aberta ao perder o foco.
+Feche com **Esc** ou **×**. O painel guarda a posição até o AI Usage Bar reiniciar.
+
+O resumo usa as medições que o painel já coleta a cada cinco minutos.
+**Atualizar agora** solicita uma nova leitura de ambos. Ocultar o robô
+restaura o ícone do AI Usage Bar enquanto o painel estiver em execução.
 
 ## Fluxo e componentes
 

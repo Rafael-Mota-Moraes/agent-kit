@@ -80,7 +80,7 @@ Para começar com um cliente, marque `codex` ou `opencode`. Para usar o gerente 
 | `zsh` | Adiciona a função `codex` a `~/.zshenv` para os terminais do Herdr. Abra um novo terminal para usá-la. |
 | `appearance` | Aplica tema escuro, som, fonte e espaçamento em `~/.config/herdr-app/settings.json`. |
 | `memory` | Aplica idioma inglês e limites de consolidação em `~/.local/share/ai-memory/config.toml`. O serviço, os hooks e as seis skills são geridos pelo [AI Memory](INTEGRATIONS.md#ai-memory). |
-| `tray` | Adiciona o cartão do OpenCode ao painel Cinnamon do AI Usage Bar 1.48.1 em `~/.local/bin/`. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
+| `tray` | Adiciona o cartão do OpenCode ao AI Usage Bar 1.48.1. Com `indicator`, o consumo aparece no menu do robô. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
 | `providers` | Desativa Z.ai, OpenRouter e Anthropic em `~/.config/ai-usagebar/config.toml`. É independente do cartão do OpenCode. |
 | `qwen` | Instala `~/.local/bin/qwen`, a CLI e exemplos em `~/.local/share/agent-kit/qwen/`. Veja [como preparar o servidor e os pesos](tools/qwen/README.md). |
 

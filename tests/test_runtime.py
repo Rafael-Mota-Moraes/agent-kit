@@ -52,6 +52,8 @@ class RuntimeTests(unittest.TestCase):
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
         self.assertEqual(len({p.read_bytes() for p in icons.glob("*.svg")}), 4)
+        self.assertEqual((icons / "indicator.css").read_bytes(),
+                         (ROOT / "adapters/runtime/indicator.css").read_bytes())
         self.assertIn("Arquivos a gravar: 0", self.cli(ROOT / "install.sh", "runtime"))
         cfg = tomllib.loads((codex / "config.toml").read_text())
         self.assertEqual(cfg["model"], "existing")
@@ -116,6 +118,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(desktop.exists())
         self.assertFalse(indicator.exists())
         self.assertFalse(list(icons.glob("*.svg")))
+        self.assertFalse((icons / "indicator.css").exists())
         self.assertTrue((runtime / "palace").is_dir())
         self.assertEqual(tomllib.loads((codex / "config.toml").read_text()), {"model": "existing"})
         self.assertEqual(
