@@ -166,6 +166,36 @@ sem hooks, ferramentas de shell ou pesquisa web. As mensagens são enviadas
 pela entrada padrão. A janela usa o contexto pessoal e não abre o projeto do
 terminal. O limite por mensagem é de 32 mil caracteres.
 
+### Modo VTuber
+
+No menu do robô ou na barra lateral do chat, escolha **Modo VTuber**. Clique
+em **Simular fala** para ver a animação sem chamar um modelo ou reproduzir
+som. Ajuste o tamanho e clique em **Ativar**. O robô animado do Kit já vem
+pronto para uso. A janela fica sobre as outras enquanto o chat estiver aberto,
+mesmo minimizado. No Cinnamon, use a composição de janelas para obter o fundo
+transparente.
+
+- Arraste o avatar para movê-lo. Um clique duplo traz o chat de volta.
+  Clique com o botão direito para ajustar o tamanho ou desativar o modo.
+- Para usar uma imagem própria, escolha um PNG em repouso. Se quiser, adicione
+  um segundo PNG com a boca aberta e o mesmo enquadramento. A troca da imagem
+  em repouso limpa a de fala. **Usar robô do Kit** e **Salvar** removem as
+  imagens personalizadas do perfil. Os originais ficam intactos.
+- **Ouvir resposta** anima o avatar. A animação acompanha a intensidade do
+  áudio do Piper e da OpenAI. O Speech Dispatcher usa movimento simulado.
+  A janela não captura microfone, câmera nem o áudio de outros programas.
+- **Ler novas respostas automaticamente** começa desligado. Quando ativado,
+  funciona com a voz já configurada nas conversas normais e pode gerar custos
+  na API da OpenAI. Nas privadas, a leitura continua local e manual.
+
+As imagens são reduzidas para até 960 pixels no lado maior, sem caminho de
+origem. As cópias e os ajustes ficam no arquivo privado
+`$XDG_DATA_HOME/agent-kit/.vtuber/profile.json`, por padrão em
+`~/.local/share/agent-kit/.vtuber/profile.json`. O Kit não inclui esse perfil
+no Git, em pacotes de instalação, no histórico, no palácio ou nos pedidos
+ao Codex e à API de voz. O perfil permanece ao atualizar ou remover o
+indicador. Para redefinir tudo, feche o chat e remova apenas esse arquivo.
+
 ## Fluxo e componentes
 
 O daemon recebe um objeto JSON por conexão pelo socket Unix em

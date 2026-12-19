@@ -2,6 +2,7 @@
 """Janela de conversa do indicador do Cinnamon."""
 
 import sqlite3
+import sys
 from threading import Thread
 from uuid import uuid4
 
@@ -10,7 +11,9 @@ import openai_voice as voice
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
+from avatar import Meter
+from vtuber import VTuber
 from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech
 
 ROBOT = str(DATA / "icons/agent-kit-ready.svg")
@@ -90,6 +93,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         side.add(label("Recentes", "section"))
         self.listing = column(3)
         side.pack_start(scroll(self.listing), True, True, 0)
+        side.add(button("face-smile", "Modo VTuber", lambda: self.vtuber.configure(),
+                        "secondary", True))
         self.voice_menu = button("audio-volume-high", "Voz", self.configure_voice, "secondary", True)
         side.add(self.voice_menu)
         side.add(label("Codex  ·  Chat pessoal", "source"))
@@ -144,9 +149,11 @@ class ChatWindow(Gtk.ApplicationWindow):
         main.add(self.hint)
         self.show_all()
         self.new()
+        self.vtuber = VTuber(self, DATA / ".vtuber/profile.json")
 
     def closed(self, *_):
         self.stop_speech()
+        self.vtuber.close()
         if self.job:
             self.job.cancel()
             self.job = None
@@ -216,6 +223,7 @@ class ChatWindow(Gtk.ApplicationWindow):
 
     def draw_messages(self, pending=None):
         self.stop_speech()
+        self.last_listen = None
         for child in self.messages.get_children():
             child.destroy()
         if not self.turns and not pending:
@@ -257,7 +265,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         else:
             answer = column()
             answer.add(body)
-            listen = style(Gtk.Button(), "quiet")
+            self.last_listen = listen = style(Gtk.Button(), "quiet")
             listen.set_halign(Gtk.Align.START)
             self.speech_icon(listen, False)
             listen.connect("clicked", self.toggle_speech, text)
@@ -383,6 +391,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         if not self.job:
             self.notice.set_text("")
             self.status.hide()
+        if self.vtuber.overlay:
+            playback.meter = Meter()
         self.speech = playback
         self.speaker = control
         self.speech_icon(control, True)
@@ -500,12 +510,16 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.buffer.set_text(question)
         self.draw_messages()
         self.idle(notice)
+        if (answer and not self.private and self.vtuber.overlay
+                and self.vtuber.profile.automatic and not self.voice.needs_setup()):
+            self.toggle_speech(self.last_listen, answer)
 
 
 def activate(app):
     try:
         window = app.get_active_window() or ChatWindow(app)
         window.present()
+        return window
     except (sqlite3.Error, OSError):
         dialog = Gtk.MessageDialog(message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
                                    text="Não foi possível abrir o histórico de conversas.")
@@ -522,9 +536,20 @@ def main():
     Gtk.StyleContext.add_provider_for_screen(
         Gdk.Screen.get_default(), css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
     )
-    app = Gtk.Application(application_id="org.agentkit.Chat")
+    app = Gtk.Application(application_id="org.agentkit.Chat",
+                          flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+    app.add_main_option("vtuber", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
+                        "Configurar o avatar flutuante", None)
+
+    def launch(application, command):
+        window = activate(application)
+        if window and command.get_options_dict().contains("vtuber"):
+            GLib.idle_add(window.vtuber.configure)
+        return 0
+
     app.connect("activate", activate)
-    return app.run(None)
+    app.connect("command-line", launch)
+    return app.run(sys.argv)
 
 
 if __name__ == "__main__":

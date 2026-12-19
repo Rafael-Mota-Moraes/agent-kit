@@ -143,6 +143,8 @@ def main():
             chat = action("chat-message-new", "Conversar com o agente", self.open_chat,
                           symbol("go-next"))
             self.menu.append(styled(chat, "chat-link"))
+            self.menu.append(action("face-smile", "Modo VTuber",
+                                    lambda: self.open_chat("--vtuber")))
             self.usage = None
             self.usage_card = column(13)
             dashboard = styled(Gtk.MenuItem(), "usage")
@@ -171,8 +173,9 @@ def main():
             self.refresh()
             GLib.timeout_add_seconds(INTERVAL, self.refresh)
 
-        def open_chat(self):
-            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py")])
+        def open_chat(self, *options):
+            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py"),
+                              *options])
 
         def usage_gone(self, *_):
             self.usage = None

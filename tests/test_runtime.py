@@ -50,7 +50,7 @@ class RuntimeTests(unittest.TestCase):
         desktop = self.home / ".config/autostart/agent-kit-indicator.desktop"
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
-        for name in ("chat.py", "chat_window.py", "openai_voice.py", "identity.md"):
+        for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
@@ -133,7 +133,13 @@ assert chat.request("chat-teste", "session")["Focus"] == ["pessoal"]
         finally:
             proc.terminate()
             proc.wait(timeout=10)
+        profile = icons.parent / ".vtuber/profile.json"
+        profile.parent.mkdir(mode=0o700)
+        profile.write_text("perfil local de teste")
         self.cli(ROOT / "install.sh", "--remove-runtime", data="s\n")
+        self.assertEqual(profile.read_text(), "perfil local de teste")
+        self.assertFalse((chat / "avatar.py").exists())
+        self.assertFalse((chat / "vtuber.py").exists())
         self.assertFalse(self.bin.exists())
         self.assertFalse(desktop.exists())
         self.assertFalse(indicator.exists())

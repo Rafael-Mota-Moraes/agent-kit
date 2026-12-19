@@ -232,3 +232,21 @@ window.kit-chat, .kit-chat viewport, .kit-chat scrolledwindow {
 .kit-chat button.send { min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
 .kit-chat button.send:disabled { background: #393049; color: #ad9dc6; border-color: transparent; }
 .kit-chat scrollbar slider { background: #66537f; }
+
+.kit-chat scale value { color: #dec8ff; }
+.kit-chat .portrait {
+    background: radial-gradient(circle at center, #35204f, #181321);
+    border: 1px solid #463059;
+    padding: 10px;
+    border-radius: 16px;
+}
+.kit-chat .portrait button, .kit-chat button.frame-picker {
+    background: #231c31;
+    border: 1px solid #45345d;
+    color: #e6d4ff;
+}
+.kit-chat .portrait button:checked, .kit-chat button.frame-picker:hover {
+    background: #422967;
+    border-color: #8756ce;
+}
+.kit-chat button.frame-picker:disabled { color: #9689a8; background: #1a1623; }

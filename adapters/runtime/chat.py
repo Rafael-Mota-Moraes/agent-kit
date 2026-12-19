@@ -1,6 +1,6 @@
 """Conversas pessoais. O histórico local é independente dos episódios do Kit."""
 
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 import json
 import os
 from pathlib import Path
@@ -124,6 +124,7 @@ class Speech:
     def __init__(self):
         self.finished = threading.Event()
         self.processes = []
+        self.meter = None
 
     def cancel(self):
         self.finished.set()
@@ -148,13 +149,19 @@ class Speech:
                     "paplay", "--raw", "--format=s16le", "--rate=22050", "--channels=1",
                     "--latency-msec=100", "--client-name=Agent Kit",
                 ])
-                voice = start(stack, [
-                    "/usr/bin/python3", "-sB", "-m", "piper_tts", "-m", "helena.onnx",
-                    "--sentence-silence", "0.15", "--volume", "0.9", "--output-raw",
-                ], cwd=HELENA, stdout=player.stdin,
-                    env=dict(os.environ, PYTHONPATH=str(HELENA / "lib"), OPENBLAS_NUM_THREADS="1"))
-                player.stdin.close()
-                voice.communicate(text.encode(), timeout=max(30, len(text) / 3))
+                bridge = self.meter.bridge(player.stdin) if self.meter else nullcontext(player.stdin)
+                with bridge as output:
+                    voice = start(stack, [
+                        "/usr/bin/python3", "-sB", "-m", "piper_tts", "-m", "helena.onnx",
+                        "--sentence-silence", "0.15", "--volume", "0.9", "--output-raw",
+                    ], cwd=HELENA, stdout=output,
+                        env=dict(os.environ, PYTHONPATH=str(HELENA / "lib"), OPENBLAS_NUM_THREADS="1"))
+                    output.close()
+                    try:
+                        voice.communicate(text.encode(), timeout=max(30, len(text) / 3))
+                    except subprocess.TimeoutExpired:
+                        self.cancel()
+                        raise
                 if (voice.returncode or player.wait(timeout=10)) and not self.finished.is_set():
                     raise ChatError("A leitura foi interrompida. Confira a voz Helena e a saída de áudio.")
         except (OSError, subprocess.TimeoutExpired):
@@ -185,6 +192,8 @@ class Speech:
                     client.set_data_mode(speechd.DataMode.TEXT)
                     if self.finished.is_set():
                         return
+                    if self.meter:
+                        self.meter.fallback = True
                     client.speak(
                         text, callback=lambda event: self.finished.set(),
                         event_types=(speechd.CallbackType.END, speechd.CallbackType.CANCEL),

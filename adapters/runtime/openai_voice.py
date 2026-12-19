@@ -123,6 +123,7 @@ class Reader:
         self.stopped = threading.Event()
         self.task = None
         self.player = None
+        self.meter = None
 
     def cancel(self):
         self.stopped.set()
@@ -149,7 +150,10 @@ class Reader:
                 if event["type"] == "response.output_audio.delta":
                     chunk = base64.b64decode(event["delta"], validate=True)
                     if chunk:
-                        await asyncio.to_thread(self.player.stdin.write, chunk)
+                        if self.meter:
+                            await asyncio.to_thread(self.meter.write, self.player.stdin, chunk, 24000)
+                        else:
+                            await asyncio.to_thread(self.player.stdin.write, chunk)
                         received = True
                 if event["type"] == "response.done":
                     response = event["response"]
