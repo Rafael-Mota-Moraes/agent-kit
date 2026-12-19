@@ -166,9 +166,9 @@ sem hooks, ferramentas de shell ou pesquisa web. As mensagens são enviadas
 pela entrada padrão. A janela usa o contexto pessoal e não abre o projeto do
 terminal. O limite por mensagem é de 32 mil caracteres.
 
-### Modo VTuber
+### Avatar flutuante
 
-No menu do robô ou na barra lateral do chat, escolha **Modo VTuber**. Clique
+No menu do robô ou na barra lateral do chat, escolha **Avatar flutuante**. Clique
 em **Simular fala** para ver a animação sem chamar um modelo ou reproduzir
 som. Ajuste o tamanho e clique em **Ativar**. O robô animado do Kit já vem
 pronto para uso. A janela fica sobre as outras enquanto o chat estiver aberto,

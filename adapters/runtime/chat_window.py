@@ -93,7 +93,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         side.add(label("Recentes", "section"))
         self.listing = column(3)
         side.pack_start(scroll(self.listing), True, True, 0)
-        side.add(button("face-smile", "Modo VTuber", lambda: self.vtuber.configure(),
+        side.add(button("face-smile", "Avatar flutuante", lambda: self.vtuber.configure(),
                         "secondary", True))
         self.voice_menu = button("audio-volume-high", "Voz", self.configure_voice, "secondary", True)
         side.add(self.voice_menu)

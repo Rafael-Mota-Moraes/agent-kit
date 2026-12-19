@@ -143,7 +143,7 @@ def main():
             chat = action("chat-message-new", "Conversar com o agente", self.open_chat,
                           symbol("go-next"))
             self.menu.append(styled(chat, "chat-link"))
-            self.menu.append(action("face-smile", "Modo VTuber",
+            self.menu.append(action("face-smile", "Avatar flutuante",
                                     lambda: self.open_chat("--vtuber")))
             self.usage = None
             self.usage_card = column(13)

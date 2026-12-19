@@ -70,7 +70,7 @@ Para começar com um cliente, marque `codex` ou `opencode`. Para usar o gerente 
 | Opção | O que muda nos caminhos padrão |
 | --- | --- |
 | `runtime` | Compila o núcleo (Go 1.25+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
-| `indicator` | Inclui o serviço e o [indicador do agente](RUNTIME.md#indicador-do-cinnamon) na bandeja do Cinnamon, com [chat pessoal pelo Codex](RUNTIME.md#conversar-com-o-agente), [modo VTuber](RUNTIME.md#modo-vtuber) e início no login gráfico. |
+| `indicator` | Inclui o serviço e o [indicador do agente](RUNTIME.md#indicador-do-cinnamon) na bandeja do Cinnamon, com [chat pessoal pelo Codex](RUNTIME.md#conversar-com-o-agente), [avatar flutuante](RUNTIME.md#avatar-flutuante) e início no login gráfico. |
 | `claude` | Inclui o serviço, instruções e hooks para Claude Code. |
 | `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
 | `codex` | Integra instruções em `~/.codex/AGENTS.md` e instala as skills em `~/.codex/skills/`. Preserva o gerente completo já instalado. |

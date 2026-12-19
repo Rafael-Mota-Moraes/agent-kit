@@ -230,7 +230,7 @@ class VTuber:
                 self.overlay = Overlay(self)
         except (OSError, ValueError, TypeError, GLib.Error):
             self.profile = Profile()
-            self.warn("Perfil do avatar indisponível. Reconfigure em Modo VTuber.")
+            self.warn("Perfil do avatar indisponível. Reconfigure em Avatar flutuante.")
 
     def state(self):
         meter = getattr(self.chat.speech, "meter", None)
@@ -272,7 +272,7 @@ class VTuber:
             return
         self.chat.present()
         draft = replace(self.profile)
-        dialog = self.dialog = Gtk.Dialog(title="Modo VTuber", transient_for=self.chat,
+        dialog = self.dialog = Gtk.Dialog(title="Avatar flutuante", transient_for=self.chat,
                                          modal=True, resizable=False, destroy_with_parent=True)
         dialog.get_style_context().add_class("kit-chat")
         if draft.enabled:
@@ -292,7 +292,7 @@ class VTuber:
         body = box(14)
         body.set_border_width(20)
         dialog.get_content_area().add(body)
-        body.add(label("Avatar flutuante", "brand"))
+        body.add(label("Aparência e voz", "brand"))
         row = Gtk.Box(spacing=20)
         body.add(row)
         left = box(4)
