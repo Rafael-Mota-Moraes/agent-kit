@@ -143,7 +143,7 @@ Terminal=false
         data / "icons/indicator.css": (BASE / "indicator.css").read_bytes(),
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
-    for name in ("chat.py", "chat_window.py", "identity.md"):
+    for name in ("chat.py", "chat_window.py", "openai_voice.py", "identity.md"):
         files[data / "chat" / name] = (BASE / name).read_bytes()
     robot = (BASE / "robot.svg").read_bytes()
     faces = {

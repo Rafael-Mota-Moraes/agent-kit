@@ -126,10 +126,30 @@ e autenticado na conta Linux e requer o serviço local ativo.
 Clique no alto-falante **Ouvir resposta** abaixo de uma mensagem do agente
 para ouvi-la em português do Brasil. Clique de novo para parar. Outra leitura,
 um novo envio, a troca de conversa ou o fechamento da janela interrompem a
-fala. A leitura é local, inclusive nas conversas privadas. O chat não grava áudio
-nem faz outra chamada ao Codex.
+fala. As vozes são geradas por IA e o chat não grava o áudio.
 
-Para usar a voz neural feminina [Helena](https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium)
+Em **Voz · Marin** na barra lateral, escolha o modo de leitura.
+
+- **OpenAI** oferece Marin, Coral e Shimmer com GPT Realtime 2.1 mini ou GPT
+  Realtime 2.1. Cada clique para ouvir envia a resposta escolhida, sem anexar
+  o restante da conversa, à [API Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations).
+  O modelo recebe instruções para ler em português brasileiro e pode variar
+  palavras. A [cobrança da API](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform)
+  é separada do ChatGPT. Parar não desfaz o consumo já realizado.
+- **Local** usa a voz instalada no computador. As conversas privadas sempre
+  usam essa opção para leitura, independentemente da preferência da janela.
+
+Para ativar a OpenAI, informe a [chave de API](https://platform.openai.com/api-keys)
+no campo protegido e clique em **Usar OpenAI**. Nunca cole a chave na conversa.
+A janela também reconhece `OPENAI_API_KEY` se estiver disponível ao abrir.
+Apenas a preferência de modelo e voz e a opção de usar o chaveiro ficam em
+`$XDG_DATA_HOME/agent-kit/voice.json`. Para guardar a chave entre sessões,
+marque a opção de armazenamento no chaveiro do sistema. Para remover a cópia
+do chaveiro, desmarque a opção e confirme em **Usar OpenAI**. No Linux Mint,
+a reprodução online usa `python3-websockets` e `paplay`. O chaveiro opcional
+usa `gir1.2-secret-1`. Salvar as opções não faz chamadas de voz.
+
+Para usar a voz neural feminina local [Helena](https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium)
 em pt-BR, execute `python3 tools/helena.py` uma vez na raiz do Kit e reabra a
 janela. Requer `uv` para obter o Piper e `paplay` para reproduzir o áudio.
 O modelo e as dependências ocupam cerca de 240 MiB em

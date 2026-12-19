@@ -50,7 +50,7 @@ class RuntimeTests(unittest.TestCase):
         desktop = self.home / ".config/autostart/agent-kit-indicator.desktop"
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
-        for name in ("chat.py", "chat_window.py", "identity.md"):
+        for name in ("chat.py", "chat_window.py", "openai_voice.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
@@ -139,6 +139,7 @@ assert chat.request("chat-teste", "session")["Focus"] == ["pessoal"]
         self.assertFalse(indicator.exists())
         self.assertFalse((chat / "chat_window.py").exists())
         self.assertFalse((chat / "chat.py").exists())
+        self.assertFalse((chat / "openai_voice.py").exists())
         self.assertFalse(list(icons.glob("*.svg")))
         self.assertFalse((icons / "indicator.css").exists())
         self.assertTrue((runtime / "palace").is_dir())

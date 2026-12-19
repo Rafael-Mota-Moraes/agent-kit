@@ -6,6 +6,7 @@ from threading import Thread
 from uuid import uuid4
 
 import gi
+import openai_voice as voice
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
@@ -67,6 +68,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.history = History(DATA / "conversations")
         self.job = None
         self.speech = None
+        self.voice = voice.Settings(DATA / "voice.json")
         self.connect("destroy", self.closed)
         title = Gtk.HeaderBar(show_close_button=True)
         brand = Gtk.Box(spacing=9)
@@ -88,6 +90,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         side.add(label("Recentes", "section"))
         self.listing = column(3)
         side.pack_start(scroll(self.listing), True, True, 0)
+        self.voice_menu = button("audio-volume-high", "Voz", self.configure_voice, "secondary", True)
+        side.add(self.voice_menu)
         side.add(label("Codex  ·  Chat pessoal", "source"))
 
         main = column()
@@ -166,6 +170,7 @@ class ChatWindow(Gtk.ApplicationWindow):
 
     def open_session(self, session, private=False):
         self.session, self.private = session, private
+        self.update_voice()
         self.turns = [] if private else self.history.turns(session)
         self.buffer.set_text("")
         self.refresh_history()
@@ -260,6 +265,91 @@ class ChatWindow(Gtk.ApplicationWindow):
             row.pack_start(answer, True, True, 0)
         self.messages.add(row)
 
+    def update_voice(self):
+        name = "Local" if self.private or self.voice.voice == "local" else self.voice.voice.title()
+        title = "Voz · " + name
+        self.voice_menu.get_child().get_children()[1].set_text(title)
+        self.voice_menu.get_accessible().set_name(title)
+        self.voice_menu.set_sensitive(not self.private)
+        self.voice_menu.set_tooltip_text("Leitura local no modo privado" if self.private
+                                        else "Escolher voz e configurar a API da OpenAI")
+
+    def configure_voice(self):
+        if self.private:
+            return False
+        self.stop_speech()
+        dialog = Gtk.Dialog(title="Voz de leitura", transient_for=self, modal=True,
+                            destroy_with_parent=True, resizable=False)
+        style(dialog, "kit-chat")
+        dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        apply = style(dialog.add_button("Salvar", Gtk.ResponseType.OK), "primary")
+        box = column(10)
+        box.set_border_width(18)
+        box.set_size_request(420, -1)
+        dialog.get_content_area().add(box)
+        box.add(label("Voz gerada por IA", "subject"))
+        voices = Gtk.ComboBoxText()
+        for name in voice.VOICES:
+            voices.append(name, "OpenAI · " + name.title())
+        voices.append("local", "Local · Sem uso da API")
+        voices.set_active_id(self.voice.voice)
+        box.add(voices)
+        cloud = column(10)
+        cloud.add(label("Modelo", "muted"))
+        models = Gtk.ComboBoxText()
+        for name in voice.MODELS:
+            models.append(name, name.replace("gpt-realtime-", "GPT Realtime ").replace("-mini", " mini"))
+        models.set_active_id(self.voice.model)
+        cloud.add(models)
+        cloud.add(label("Chave da API da OpenAI", "muted"))
+        key = Gtk.Entry(visibility=False, input_purpose=Gtk.InputPurpose.PASSWORD)
+        key.set_placeholder_text("Manter chave atual" if self.voice.key or self.voice.saved
+                                 else "Cole a chave aqui")
+        cloud.add(key)
+        remember = Gtk.CheckButton(label="Guardar a chave no chaveiro deste computador")
+        remember.set_active(self.voice.saved)
+        cloud.add(remember)
+        link = Gtk.LinkButton.new_with_label("https://platform.openai.com/api-keys",
+                                             "Criar chave na OpenAI ↗")
+        link.set_halign(Gtk.Align.START)
+        cloud.add(link)
+        note = label("Cada leitura envia a resposta escolhida à OpenAI. A API é cobrada "
+                     "separadamente do ChatGPT. Conversas privadas usam a voz local.", "muted")
+        note.set_line_wrap(True)
+        note.set_max_width_chars(46)
+        cloud.add(note)
+        box.add(cloud)
+        warning = label("", "muted")
+        warning.set_line_wrap(True)
+        warning.set_max_width_chars(46)
+        box.add(warning)
+
+        def select(*_):
+            online = voices.get_active_id() != "local"
+            cloud.set_visible(online)
+            apply.set_label("Usar OpenAI" if online else "Usar voz local")
+            warning.hide()
+
+        voices.connect("changed", select)
+        dialog.show_all()
+        select()
+        saved = False
+        while dialog.run() == Gtk.ResponseType.OK:
+            try:
+                self.voice.apply(voices.get_active_id(), models.get_active_id(),
+                                 key.get_text(), remember.get_active())
+            except (voice.VoiceError, OSError) as error:
+                warning.set_text(str(error) if isinstance(error, voice.VoiceError)
+                                 else "Não foi possível salvar a preferência de voz.")
+                warning.show()
+                continue
+            saved = True
+            break
+        key.set_text("")
+        dialog.destroy()
+        self.update_voice()
+        return saved
+
     @staticmethod
     def speech_icon(control, playing):
         title = "Parar leitura" if playing else "Ouvir resposta"
@@ -281,7 +371,19 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.stop_speech()
             if same:
                 return
-        self.speech = playback = Speech()
+        if not self.private and self.voice.needs_setup():
+            if not self.configure_voice():
+                return
+        try:
+            playback = self.voice.reader(self.private) or Speech()
+        except voice.VoiceError as error:
+            self.notice.set_text(str(error))
+            self.status.show()
+            return
+        if not self.job:
+            self.notice.set_text("")
+            self.status.hide()
+        self.speech = playback
         self.speaker = control
         self.speech_icon(control, True)
 
@@ -289,7 +391,7 @@ class ChatWindow(Gtk.ApplicationWindow):
             warning = ""
             try:
                 playback.play(text)
-            except ChatError as error:
+            except (ChatError, voice.VoiceError) as error:
                 warning = str(error)
             GLib.idle_add(self.speech_done, playback, warning)
 
