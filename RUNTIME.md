@@ -166,6 +166,31 @@ sem hooks, ferramentas de shell ou pesquisa web. As mensagens são enviadas
 pela entrada padrão. A janela usa o contexto pessoal e não abre o projeto do
 terminal. O limite por mensagem é de 32 mil caracteres.
 
+### Falar pelo microfone
+
+Clique no microfone ao lado do botão de envio ou use **Ctrl + M** no chat.
+Também vale clicar com o botão do meio no avatar flutuante. A janela mostra
+**Ouvindo**, o tempo e o nível do microfone padrão do sistema.
+
+- **Revisar**, **Ctrl + M** ou outro clique do meio no avatar encerra a fala
+  e acrescenta a transcrição ao rascunho. Edite e envie com **Enter**.
+  Aos 90 segundos, a gravação para e o texto fica para revisão.
+- Para enviar sem revisar, clique na seta **↑** durante a gravação. A mensagem
+  inclui o rascunho e a fala transcrita.
+- **Esc** ou **Descartar** cancela a gravação ou a transcrição e preserva o
+  rascunho. Minimizar ou fechar a janela também interrompe a captura.
+
+O microfone só abre por comando seu. O Whisper reconhece português neste
+computador, inclusive em conversas privadas. O Kit mantém o áudio em memória
+durante o processamento e envia ao Codex apenas o texto da mensagem quando
+você decide enviar. Valem as mesmas regras de histórico das mensagens digitadas.
+
+Para preparar outro computador, execute `python3 tools/whisper.py` na raiz do
+Kit. O preparo requer `uv` e baixa o modelo multilíngue e as dependências locais
+(cerca de 251 MiB em `$XDG_DATA_HOME/agent-kit/voice/whisper`, por padrão em
+`~/.local/share`). A gravação usa `parec` e `pactl` do pacote `pulseaudio-utils`.
+Atualizar ou remover o indicador preserva a pasta do modelo.
+
 ### Avatar flutuante
 
 No menu do robô ou na barra lateral do chat, escolha **Avatar flutuante**. Clique
@@ -183,7 +208,8 @@ transparente.
   imagens personalizadas do perfil. Os originais ficam intactos.
 - **Ouvir resposta** anima o avatar. A animação acompanha a intensidade do
   áudio do Piper e da OpenAI. O Speech Dispatcher usa movimento simulado.
-  A janela não captura microfone, câmera nem o áudio de outros programas.
+  A animação funciona sem câmera ou microfone. Para ditar uma mensagem,
+  clique com o botão do meio no avatar.
 - **Ler novas respostas automaticamente** começa desligado. Quando ativado,
   funciona com a voz já configurada nas conversas normais e pode gerar custos
   na API da OpenAI. Nas privadas, a leitura continua local e manual.

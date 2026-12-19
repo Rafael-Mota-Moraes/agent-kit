@@ -4,6 +4,7 @@
 import sqlite3
 import sys
 from threading import Thread
+from time import monotonic
 from uuid import uuid4
 
 import gi
@@ -13,6 +14,7 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 from avatar import Meter
+from microphone import MicrophoneError, Recording
 from vtuber import VTuber
 from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech
 
@@ -71,6 +73,9 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.history = History(DATA / "conversations")
         self.job = None
         self.speech = None
+        self.recording = None
+        self.connect("key-press-event", self.shortcut)
+        self.connect("window-state-event", self.window_state)
         self.voice = voice.Settings(DATA / "voice.json")
         self.connect("destroy", self.closed)
         title = Gtk.HeaderBar(show_close_button=True)
@@ -93,8 +98,9 @@ class ChatWindow(Gtk.ApplicationWindow):
         side.add(label("Recentes", "section"))
         self.listing = column(3)
         side.pack_start(scroll(self.listing), True, True, 0)
-        side.add(button("face-smile", "Avatar flutuante", lambda: self.vtuber.configure(),
-                        "secondary", True))
+        self.avatar_menu = button("face-smile", "Avatar flutuante",
+                                  lambda: self.vtuber.configure(), "secondary", True)
+        side.add(self.avatar_menu)
         self.voice_menu = button("audio-volume-high", "Voz", self.configure_voice, "secondary", True)
         side.add(self.voice_menu)
         side.add(label("Codex  ·  Chat pessoal", "source"))
@@ -118,6 +124,12 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.notice = label("", "muted")
         self.notice.set_line_wrap(True)
         self.status.pack_start(self.notice, True, True, 0)
+        self.level = style(Gtk.ProgressBar(), "mic-level")
+        self.level.set_valign(Gtk.Align.CENTER)
+        self.level.set_size_request(100, -1)
+        self.discard = button("edit-delete", "Descartar", self.discard_voice, "quiet", True)
+        for widget in (self.level, self.discard):
+            self.status.add(widget)
         main.add(self.status)
         composer = style(Gtk.Box(spacing=8), "composer")
         self.editor = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
@@ -138,9 +150,12 @@ class ChatWindow(Gtk.ApplicationWindow):
         overlay.add_overlay(self.placeholder)
         overlay.set_overlay_pass_through(self.placeholder, True)
         composer.pack_start(overlay, True, True, 0)
+        self.mic = button("audio-input-microphone", "Falar pelo microfone (Ctrl+M)",
+                          self.toggle_mic, "mic")
+        self.review = button("media-playback-stop", "Revisar", self.toggle_mic, "record", True)
         self.send = button("go-up", "Enviar mensagem", self.submit, "send")
         self.stop = button("media-playback-stop", "Parar resposta", self.cancel, "send")
-        for control in (self.send, self.stop):
+        for control in (self.mic, self.review, self.send, self.stop):
             control.set_valign(Gtk.Align.END)
             composer.add(control)
         main.add(composer)
@@ -152,6 +167,9 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.vtuber = VTuber(self, DATA / ".vtuber/profile.json")
 
     def closed(self, *_):
+        if self.recording:
+            self.recording.cancel()
+            self.recording = None
         self.stop_speech()
         self.vtuber.close()
         if self.job:
@@ -166,6 +184,19 @@ class ChatWindow(Gtk.ApplicationWindow):
     def text(self):
         return self.buffer.get_text(*self.buffer.get_bounds(), False).strip()
 
+    def shortcut(self, _, event):
+        if event.keyval == Gdk.KEY_Escape and self.recording:
+            self.discard_voice()
+            return True
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval in (Gdk.KEY_m, Gdk.KEY_M):
+            self.toggle_mic()
+            return True
+        return False
+
+    def window_state(self, _, event):
+        if self.recording and event.new_window_state & Gdk.WindowState.ICONIFIED:
+            self.discard_voice()
+
     def key(self, _, event):
         if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not event.state & Gdk.ModifierType.SHIFT_MASK:
             self.submit()
@@ -176,6 +207,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.open_session("chat-" + uuid4().hex, private)
 
     def open_session(self, session, private=False):
+        if self.recording:
+            self.discard_voice()
         self.session, self.private = session, private
         self.update_voice()
         self.turns = [] if private else self.history.turns(session)
@@ -201,11 +234,9 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.delete.set_visible(bool(self.turns) and not self.private)
         if self.private:
             self.title_label.set_text("Conversa privada")
-            self.hint.set_text("Sem histórico ou gravação no Kit  ·  Mensagens enviadas ao Codex")
         else:
             title = " ".join(self.turns[0][0].split())[:80] if self.turns else "Nova conversa"
             self.title_label.set_text(title)
-            self.hint.set_text("Enter para enviar  ·  Shift + Enter para pular linha")
 
     def forget(self):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, text="Excluir do histórico?")
@@ -374,6 +405,8 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.speaker = None
 
     def toggle_speech(self, control, text):
+        if self.recording:
+            return
         if self.speech:
             same = self.speaker is control
             self.stop_speech()
@@ -422,8 +455,91 @@ class ChatWindow(Gtk.ApplicationWindow):
         adj = self.feed.get_vadjustment()
         adj.set_value(adj.get_upper() - adj.get_page_size())
 
+    def toggle_mic(self):
+        if self.job:
+            return
+        if self.recording:
+            self.recording.stop()
+            return
+        self.stop_speech()
+        self.recording = recording = Recording(DATA / "voice/whisper")
+        for widget in (self.navigation, self.listing, self.delete, self.avatar_menu, self.voice_menu):
+            widget.set_sensitive(False)
+        self.editor.set_editable(False)
+        self.mic.hide()
+        self.review.show()
+        self.send.set_sensitive(True)
+        self.send.set_tooltip_text("Parar e enviar a fala")
+        self.send.get_accessible().set_name("Parar e enviar a fala")
+        self.hint.set_text("Revisar para editar  ·  ↑ para enviar a fala  ·  Esc para descartar")
+        self.notice.set_text("Abrindo o microfone…")
+        self.status.show()
+        self.discard.show()
+        self.level.set_fraction(0)
+        self.level.show()
+        GLib.timeout_add(80, self.mic_level, recording)
+
+        def work():
+            try:
+                text = recording.run(lambda: GLib.idle_add(self.transcribing, recording))
+                error = ""
+            except MicrophoneError as failure:
+                text, error = "", str(failure)
+            GLib.idle_add(self.voice_ready, recording, text, error)
+
+        Thread(target=work).start()
+
+    def mic_level(self, recording):
+        if self.recording is not recording or recording.finish.is_set():
+            return False
+        if recording.started is not None:
+            elapsed = int(monotonic() - recording.started)
+            self.notice.set_text(f"Ouvindo  ·  {elapsed // 60}:{elapsed % 60:02d}")
+            self.level.set_fraction(recording.level)
+        return True
+
+    def transcribing(self, recording):
+        if self.recording is recording:
+            self.review.hide()
+            self.send.set_sensitive(False)
+            self.level.hide()
+            self.spinner.show()
+            self.spinner.start()
+            self.notice.set_text("Transcrevendo neste computador…")
+            self.hint.set_text("Esc para descartar")
+
+    def discard_voice(self):
+        if self.recording:
+            self.recording.cancel()
+            self.recording = None
+            self.idle("Gravação descartada.")
+
+    def voice_ready(self, recording, text, error):
+        if self.recording is not recording:
+            return
+        self.recording = None
+        if text:
+            draft = self.buffer.get_text(*self.buffer.get_bounds(), False)
+            gap = " " if draft and not draft[-1].isspace() else ""
+            self.buffer.insert(self.buffer.get_end_iter(), gap + text)
+            self.buffer.place_cursor(self.buffer.get_end_iter())
+            self.editor.scroll_mark_onscreen(self.buffer.get_insert())
+        self.idle(error)
+        if text and recording.send:
+            self.submit()
+
     def idle(self, notice=""):
         self.job = None
+        self.level.hide()
+        self.discard.hide()
+        self.review.hide()
+        self.mic.show()
+        self.avatar_menu.set_sensitive(True)
+        self.voice_menu.set_sensitive(not self.private)
+        self.send.set_tooltip_text("Enviar mensagem")
+        self.send.get_accessible().set_name("Enviar mensagem")
+        self.hint.set_text("Sem histórico ou gravação no Kit  ·  Mensagens enviadas ao Codex"
+                           if self.private else "Enter para enviar  ·  Shift + Enter para pular linha")
         self.navigation.set_sensitive(True)
         self.listing.set_sensitive(True)
         self.delete.set_sensitive(True)
@@ -438,6 +554,9 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.editor.grab_focus()
 
     def submit(self):
+        if self.recording:
+            self.recording.stop(send=True)
+            return
         question = self.text()
         if self.job or not question:
             return
@@ -458,10 +577,12 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.delete.set_sensitive(False)
         self.editor.set_editable(False)
         self.buffer.set_text("")
+        self.mic.hide()
         self.send.hide()
         self.stop.show()
         self.notice.set_text("Pensando…")
-        self.status.show_all()
+        self.status.show()
+        self.spinner.show()
         self.spinner.start()
         self.draw_messages(question)
         self.job = job = Reply()

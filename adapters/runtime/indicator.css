@@ -250,3 +250,25 @@ window.kit-chat, .kit-chat viewport, .kit-chat scrolledwindow {
     border-color: #8756ce;
 }
 .kit-chat button.frame-picker:disabled { color: #9689a8; background: #1a1623; }
+
+.kit-chat button.mic {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    background: #332544;
+    color: #e4d1ff;
+}
+.kit-chat button.mic:hover { background: #503471; }
+.kit-chat button.record {
+    background: #50243e;
+    color: #ffc5dc;
+    border: 1px solid #824363;
+}
+.kit-chat .mic-level trough, .kit-chat .mic-level progress {
+    min-height: 6px;
+    border-radius: 6px;
+    border: none;
+    background: #342549;
+}
+.kit-chat .mic-level progress { background: #c598ff; }

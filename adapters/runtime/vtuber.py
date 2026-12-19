@@ -203,7 +203,11 @@ class Overlay(Gtk.Window):
 
     def press(self, _, event):
         self.drag = None
-        if event.button == 3:
+        if event.button == 2:
+            self.owner.chat.deiconify()
+            self.owner.chat.present_with_time(event.time)
+            self.owner.chat.toggle_mic()
+        elif event.button == 3:
             self.owner.configure()
         elif event.button == 1 and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
             self.owner.chat.deiconify()
@@ -267,6 +271,8 @@ class VTuber:
         self.flush()
 
     def configure(self):
+        if self.chat.recording:
+            return
         if self.dialog:
             self.dialog.present()
             return
@@ -331,8 +337,9 @@ class VTuber:
         automatic.set_active(draft.automatic)
         body.add(automatic)
         body.add(label("Usa a voz do chat e pode gerar custos na API. Não se aplica ao modo privado."))
-        body.add(label("Arraste para mover. Clique duas vezes para abrir o chat ou com o botão\n"
-                       "direito para configurar. O avatar e os ajustes ficam só neste computador."))
+        body.add(label("Arraste para mover. Clique duas vezes para abrir o chat.\n"
+                       "Botão do meio para falar e botão direito para configurar.\n"
+                       "O avatar e os ajustes ficam só neste computador."))
         error = label("", "subject")
         body.add(error)
 
