@@ -198,3 +198,67 @@ class SpeechTests(unittest.TestCase):
         voice.communicate.side_effect = interrupt
         self.speech.play("Parar aqui")
         self.assertFalse(self.speech.processes)
+
+
+class FeatureTests(unittest.TestCase):
+    def test_explicit_actions(self):
+        for text in ("Gere uma foto do mar", "Cria uma imagem de café", "/foto robô", "Pode gerar uma foto?"):
+            self.assertEqual(chat.action(text), "foto")
+        self.assertEqual(chat.action("Aprenda que gosto de café."), "aprender")
+        self.assertEqual(chat.action("Melhore seu código para reconhecer X."), "melhorar")
+        self.assertEqual(chat.action("Você consegue gerar imagens?"), "chat")
+
+    def test_attachments_survive_reopening_and_follow_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db = chat.History(Path(tmp))
+            db.append("s", "oi", "oi")
+            db.append("s", "foto", "ok", ("png", b"photo"))
+            db.append("other", "codigo", "ok", ("patch", b"diff"))
+            db.db.close()
+            db = chat.History(Path(tmp))
+            self.addCleanup(db.db.close)
+            self.assertEqual(db.attachments("s"), {1: ("png", b"photo")})
+            self.assertEqual(db.turns("s")[-1], ("foto", "ok"))
+            db.remove("s")
+            self.assertEqual(db.attachments("other"), {0: ("patch", b"diff")})
+            self.assertEqual(db.db.execute("SELECT COUNT(*) FROM attachments").fetchone()[0], 1)
+
+    def test_only_session_image_can_be_loaded(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"CODEX_HOME": tmp}):
+            root = Path(tmp)
+            source = root / "generated_images/test"
+            source.mkdir(parents=True)
+            data = b"\x89PNG\r\n\x1a\n" + bytes(64)
+            (root / "outside.png").write_bytes(data)
+            (source / "image.png").symlink_to(root / "outside.png")
+            events = [{"type": "thread.started", "thread_id": "test"}]
+            self.assertIsNone(chat.photo_result(events, root / "work"))
+            (source / "ok.png").write_bytes(data)
+            self.assertEqual(chat.photo_result(events, root / "work"), data)
+            events[0]["thread_id"] = "../"
+            self.assertIsNone(chat.photo_result(events, root / "work"))
+
+    @patch.object(chat, "memory")
+    def test_no_private_actions(self, memory):
+        for command in ("/foto sol", "/melhorar", "/aprender algo"):
+            with self.assertRaises(chat.ChatError):
+                chat.Reply().run("s", [], command, True)
+        memory.assert_not_called()
+
+    @patch.object(chat, "memory", return_value="info")
+    @patch.object(chat, "request")
+    def test_explicit_preference(self, request, _):
+        chat.Reply().run("s", [], "Aprenda que prefiro respostas breves", False)
+        request.assert_any_call("s", "remember", kind="preference", text="prefiro respostas breves")
+
+    @patch.object(chat, "memory", return_value="memória particular")
+    @patch.object(chat, "request")
+    @patch.object(chat, "codex_path", return_value=("codex", "/bin"))
+    @patch.object(chat.Reply, "generate", return_value="imagem")
+    def test_photo_does_not_include_memory_or_history(self, generate, *_):
+        chat.Reply().run("s", [("pergunta", "resposta")], "/foto mar", False)
+        self.assertTrue(generate.call_args.kwargs["photo"])
+        text = generate.call_args.args[-1]
+        self.assertNotIn("particular", text)
+        self.assertNotIn("pergunta", text)
+        self.assertIn("mar", text)

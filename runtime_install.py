@@ -140,10 +140,12 @@ Terminal=false
 """
     files = {
         launcher: (BASE / "indicator.py").read_bytes(),
+        data / "chat/source.txt": str(kit.ROOT).encode(),
         data / "icons/indicator.css": (BASE / "indicator.css").read_bytes(),
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
-    for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py", "identity.md"):
+    for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
+                 "desktop.py", "workshop.py", "identity.md"):
         files[data / "chat" / name] = (BASE / name).read_bytes()
     robot = (BASE / "robot.svg").read_bytes()
     faces = {

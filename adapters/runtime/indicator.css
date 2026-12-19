@@ -297,3 +297,20 @@ window.kit-chat, .kit-chat viewport, .kit-chat scrolledwindow {
     border-color: #ff9ebd;
     font: bold 12px monospace;
 }
+
+popover.agent-actions {
+    background: #1c1628;
+    border: 1px solid #503c6d;
+    border-radius: 17px;
+    color: #f6efff;
+}
+.agent-actions button {
+    padding: 9px 12px;
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    border-radius: 9px;
+    color: #eee4ff;
+}
+.agent-actions button:hover { background: #392455; }
+.agent-actions image { color: #c7a0ff; }

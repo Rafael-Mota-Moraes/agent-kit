@@ -8,6 +8,7 @@ from time import monotonic
 from uuid import uuid4
 
 import gi
+import desktop
 import openai_voice as voice
 
 gi.require_version("Gtk", "3.0")
@@ -16,7 +17,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 from avatar import Meter
 from microphone import MicrophoneError, Recording
 from vtuber import VTuber
-from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech
+from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech, action
 
 ROBOT = str(DATA / "icons/agent-kit-ready.svg")
 
@@ -132,6 +133,9 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.status.add(widget)
         main.add(self.status)
         composer = style(Gtk.Box(spacing=8), "composer")
+        self.actions = button("list-add", "Ações do agente", self.choose_action, "mic")
+        self.actions.set_valign(Gtk.Align.END)
+        composer.add(self.actions)
         self.editor = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, accepts_tab=False)
         self.editor.set_pixels_below_lines(3)
         self.editor.set_input_hints(Gtk.InputHints.NO_SPELLCHECK)
@@ -182,6 +186,12 @@ class ChatWindow(Gtk.ApplicationWindow):
     def changed(self, *_):
         self.placeholder.set_visible(not self.buffer.get_char_count())
         self.send.set_sensitive(bool(self.text()))
+        if not self.job and not self.recording and not self.private:
+            self.hint.set_text({
+                "foto": "Descreva a imagem  ·  A geração usa sua cota do Codex",
+                "melhorar": "Envia o código do chat ao Codex  ·  Testa uma cópia e aguarda sua revisão",
+                "aprender": "Salva a preferência na memória compartilhada do agente",
+            }.get(action(self.text()), "Enter para enviar  ·  Shift + Enter para pular linha"))
 
     def text(self):
         return self.buffer.get_text(*self.buffer.get_bounds(), False).strip()
@@ -222,6 +232,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.session, self.private = session, private
         self.update_voice()
         self.turns = [] if private else self.history.turns(session)
+        self.attachments = {} if private else self.history.attachments(session)
         self.buffer.set_text("")
         self.refresh_history()
         self.draw_messages()
@@ -282,15 +293,15 @@ class ChatWindow(Gtk.ApplicationWindow):
                 child.set_halign(Gtk.Align.CENTER)
             welcome.add(sub)
             self.messages.pack_start(welcome, True, True, 0)
-        for question, answer in self.turns:
+        for index, (question, answer) in enumerate(self.turns):
             self.message(question, True)
-            self.message(answer)
+            self.message(answer, attachment=self.attachments.get(index))
         if pending:
             self.message(pending, True)
         self.messages.show_all()
         GLib.idle_add(self.bottom)
 
-    def message(self, text, user=False):
+    def message(self, text, user=False, attachment=None):
         row = Gtk.Box(spacing=12)
         if not user:
             avatar = robot(30)
@@ -306,6 +317,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         else:
             answer = column()
             answer.add(body)
+            if attachment:
+                self.render_attachment(answer, *attachment)
             self.last_listen = listen = style(Gtk.Button(), "quiet")
             listen.set_halign(Gtk.Align.START)
             self.speech_icon(listen, False)
@@ -313,6 +326,106 @@ class ChatWindow(Gtk.ApplicationWindow):
             answer.add(listen)
             row.pack_start(answer, True, True, 0)
         self.messages.add(row)
+
+    def choose_action(self):
+        popover = style(Gtk.Popover.new(self.actions), "agent-actions")
+        box = column(4)
+        box.set_border_width(10)
+        popover.add(box)
+
+        def select(prefix):
+            popover.popdown()
+            self.buffer.set_text(prefix + " " + self.text())
+            self.buffer.place_cursor(self.buffer.get_end_iter())
+            self.editor.grab_focus()
+
+        for symbol, title, prefix in (
+            ("camera-photo", "Gerar foto", "/foto"),
+            ("system-search", "Pesquisar no Google", "/google"),
+            ("application-x-executable", "Abrir aplicativo", "/abrir"),
+            ("window-close", "Fechar janela…", "/fechar"),
+            ("starred", "Lembrar preferência", "/aprender"),
+            ("applications-engineering", "Propor melhoria no chat", "/melhorar"),
+        ):
+            box.add(button(symbol, title, lambda p=prefix: select(p), "secondary", True))
+        popover.connect("closed", lambda widget: widget.destroy())
+        popover.show_all()
+        popover.popup()
+
+    def render_attachment(self, box, kind, data):
+        if kind == "png":
+            try:
+                w, h = (int.from_bytes(data[i:i+4], "big") for i in (16, 20))
+                if not 0 < w * h <= 16777216 or max(w, h) > 8192:
+                    raise ValueError
+                loader = GdkPixbuf.PixbufLoader.new_with_type("png")
+                scale = min(1, 390 / w, 320 / h)
+                loader.set_size(max(1, round(w * scale)), max(1, round(h * scale)))
+                loader.write(data)
+                loader.close()
+                preview = Gtk.Image.new_from_pixbuf(loader.get_pixbuf())
+                preview.set_halign(Gtk.Align.START)
+                box.add(preview)
+            except (GLib.Error, ValueError):
+                box.add(label("Prévia indisponível.", "muted"))
+            control = button("document-save", "Salvar imagem", lambda: self.save_file(kind, data), "quiet", True)
+        elif kind == "patch":
+            control = button("text-x-generic", "Revisar alterações", lambda: self.review_patch(data), "quiet", True)
+        else:
+            return
+        control.set_halign(Gtk.Align.START)
+        box.add(control)
+
+    def save_file(self, kind, data):
+        dialog = Gtk.FileChooserDialog(title="Salvar uma cópia", transient_for=self, modal=True,
+                                       action=Gtk.FileChooserAction.SAVE, local_only=True)
+        dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Salvar", Gtk.ResponseType.OK)
+        dialog.set_do_overwrite_confirmation(True)
+        dialog.set_current_name("imagem.png" if kind == "png" else "proposta.patch")
+        try:
+            if dialog.run() == Gtk.ResponseType.OK and dialog.get_filename():
+                GLib.file_set_contents(dialog.get_filename(), data)
+        except GLib.Error:
+            self.notice.set_text("Não foi possível salvar o arquivo.")
+            self.status.show()
+        finally:
+            dialog.destroy()
+
+    def review_patch(self, data):
+        dialog = Gtk.Dialog(title="Revisar proposta", transient_for=self, modal=True,
+                            default_width=820, default_height=610, destroy_with_parent=True)
+        dialog.add_button("Fechar", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Salvar .patch", Gtk.ResponseType.OK)
+        view = Gtk.TextView(editable=False, monospace=True, left_margin=12, top_margin=12)
+        view.get_buffer().set_text(data.decode(errors="replace"))
+        pane = Gtk.ScrolledWindow()
+        pane.add(view)
+        dialog.get_content_area().pack_start(pane, True, True, 0)
+        dialog.show_all()
+        result = dialog.run()
+        dialog.destroy()
+        if result == Gtk.ResponseType.OK:
+            self.save_file("patch", data)
+
+    def confirm_close(self, titles):
+        self.present()
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, text="Fechar esta janela?",
+                                   destroy_with_parent=True)
+        choices = Gtk.ComboBoxText()
+        for title in titles:
+            choices.append_text((title or "Sem título")[:100])
+        choices.set_active(0)
+        dialog.get_content_area().add(choices)
+        dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Fechar janela", Gtk.ResponseType.OK)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        dialog.show_all()
+        try:
+            if dialog.run() == Gtk.ResponseType.OK:
+                return choices.get_active()
+        finally:
+            dialog.destroy()
 
     def update_voice(self):
         name = "Local" if self.private or self.voice.voice == "local" else self.voice.voice.title()
@@ -476,6 +589,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         for widget in (self.navigation, self.listing, self.delete, self.avatar_menu, self.voice_menu):
             widget.set_sensitive(False)
         self.editor.set_editable(False)
+        self.actions.hide()
         self.mic.hide()
         self.review.show()
         self.send.set_sensitive(True)
@@ -549,6 +663,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.level.hide()
         self.discard.hide()
         self.review.hide()
+        self.actions.set_visible(not self.private)
         self.mic.show()
         self.avatar_menu.set_sensitive(True)
         self.voice_menu.set_sensitive(not self.private)
@@ -588,15 +703,27 @@ class ChatWindow(Gtk.ApplicationWindow):
         if len(question) > LIMIT:
             self.idle("Divida a mensagem em partes de até 32 mil caracteres.")
             return
+        command = desktop.parse(question)
+        mode = action(question)
+        if self.private and (command or mode != "chat"):
+            self.idle("As ações do agente estão disponíveis em conversas normais.")
+            return
+        if (command and not command[1].strip()) or question.casefold() in ("/google", "/abrir", "/fechar"):
+            self.idle("Complete o comando antes de enviar.")
+            return
         self.navigation.set_sensitive(False)
         self.listing.set_sensitive(False)
         self.delete.set_sensitive(False)
         self.editor.set_editable(False)
         self.buffer.set_text("")
+        self.actions.hide()
         self.mic.hide()
         self.send.hide()
         self.stop.show()
-        self.notice.set_text("Pensando…")
+        self.notice.set_text("Consultando o sistema…" if command else {
+            "foto": "Gerando imagem…", "melhorar": "Preparando e testando uma proposta…",
+            "aprender": "Guardando preferência…",
+        }.get(mode, "Pensando…"))
         self.status.show()
         self.spinner.show()
         self.spinner.start()
@@ -618,6 +745,9 @@ class ChatWindow(Gtk.ApplicationWindow):
             GLib.idle_add(self.finish, job, question, answer, notice)
 
         self.pending = question
+        if command:
+            self.finish(job, question, desktop.execute(command, self.confirm_close), "")
+            return
         Thread(target=work, daemon=True).start()
 
     def switch_private(self, job, question, notice):
@@ -637,10 +767,12 @@ class ChatWindow(Gtk.ApplicationWindow):
             return
         self.pending = None
         if answer:
+            if job.attachment:
+                self.attachments[len(self.turns)] = job.attachment
             self.turns.append((question, answer))
             if not self.private:
                 try:
-                    self.history.append(self.session, question, answer)
+                    self.history.append(self.session, question, answer, job.attachment)
                     self.refresh_history()
                 except sqlite3.Error:
                     notice = "Não foi possível salvar esta resposta no histórico."

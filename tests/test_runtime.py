@@ -50,7 +50,8 @@ class RuntimeTests(unittest.TestCase):
         desktop = self.home / ".config/autostart/agent-kit-indicator.desktop"
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
-        for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py", "identity.md"):
+        for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
+                     "desktop.py", "workshop.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
@@ -127,6 +128,14 @@ assert chat.request("chat-privado", "session")["Mode"] == "private"
 assert chat.request("chat-teste", "session")["Focus"] == ["pessoal"]
 """)
             self.assertEqual(json.loads(self.cli(self.bin, "status"))["records"], 5)
+            self.cli("python3", "-B", "-c", f"""
+import sys
+sys.path.insert(0, {str(chat)!r})
+import chat
+answer, _ = chat.Reply().run("chat-teste", [], "/aprender Prefiro parágrafos breves.", False)
+assert "Guardei" in answer
+assert "Prefiro parágrafos breves" in chat.memory("chat-novo", "Olá!", False)
+""")
             for path in runtime.rglob("*"):
                 if path.is_file():
                     self.assertFalse(b"NUNCA_PERSISTIR" in path.read_bytes(), str(path))
@@ -138,6 +147,8 @@ assert chat.request("chat-teste", "session")["Focus"] == ["pessoal"]
         profile.write_text("perfil local de teste")
         self.cli(ROOT / "install.sh", "--remove-runtime", data="s\n")
         self.assertEqual(profile.read_text(), "perfil local de teste")
+        for name in ("source.txt", "desktop.py", "workshop.py"):
+            self.assertFalse((chat / name).exists())
         self.assertFalse((chat / "avatar.py").exists())
         self.assertFalse((chat / "vtuber.py").exists())
         self.assertFalse((chat / "microphone.py").exists())

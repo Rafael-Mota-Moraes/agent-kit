@@ -107,8 +107,8 @@ restaura o ícone do AI Usage Bar enquanto o painel estiver em execução.
 Clique no robô e escolha **Conversar com o agente**. A janela abre fora de
 projetos e volta ao primeiro plano se já estiver aberta. Use **Enter** para
 enviar, **Shift + Enter** para pular linha e o botão de parar para interromper
-a resposta. Abrir a janela não gasta cota. Cada envio usa o Codex CLI instalado
-e autenticado na conta Linux e requer o serviço local ativo.
+a resposta. Abrir a janela não gasta cota. As respostas de IA usam o Codex CLI
+instalado e autenticado na conta Linux e requerem o serviço local ativo.
 
 - **Nova conversa** inicia um assunto. Em **Recentes**, clique no título para
   retomar uma conversa. O Kit consulta memórias e recebe os eventos da pergunta
@@ -159,12 +159,68 @@ Sem o modelo, o chat pede a voz feminina do eSpeak NG ao Speech Dispatcher.
 No Linux Mint, essa alternativa usa `python3-speechd`, `speech-dispatcher` e
 `speech-dispatcher-espeak-ng`.
 
-Em ambos os modos, o Codex recebe a mensagem, trechos da memória e os pares
+Nas conversas por texto, o Codex recebe a mensagem, trechos da memória e os pares
 recentes de pergunta e resposta da conversa. Valem as políticas do provedor.
 O chat executa `codex exec` em uma pasta temporária, com sessão efêmera,
 sem hooks, ferramentas de shell ou pesquisa web. As mensagens são enviadas
 pela entrada padrão. A janela usa o contexto pessoal e não abre o projeto do
 terminal. O limite por mensagem é de 32 mil caracteres.
+
+### Ações do agente
+
+Clique no **+** ao lado do campo de mensagem em uma conversa normal. O botão
+prepara um comando para completar e enviar. É possível também digitar ou falar
+o pedido, inclusive pelo microfone do avatar. As ações ficam desativadas no
+chat privado. O Kit reconhece pedidos diretos e nunca executa comandos
+presentes nas respostas ou nas memórias.
+
+| Ação | Exemplo de pedido | Atalho |
+|---|---|---|
+| Gerar uma foto | Gere uma foto de uma praia ao amanhecer | `/foto praia ao amanhecer` |
+| Abrir um aplicativo | Abra a calculadora | `/abrir Calculadora` |
+| Solicitar o fechamento | Feche o Firefox | `/fechar Firefox` |
+| Pesquisar no navegador | Pesquise no Google trilhas em Minas Gerais | `/google trilhas em Minas Gerais` |
+| Registrar uma correção | Aprenda que prefiro respostas curtas | `/aprender Prefiro respostas curtas` |
+| Preparar uma proposta | Melhore seu código para corrigir o contador do microfone | `/melhorar corrigir o contador do microfone` |
+
+**Fotos.** O Kit envia a descrição à geração de imagens do Codex CLI. O pedido
+de geração não inclui histórico, memórias ou imagens do avatar. A geração
+usa a cota da conta e depende da disponibilidade do recurso. A prévia fica
+na conversa. Use **Salvar imagem** para escolher onde guardar o PNG original.
+As imagens e propostas ficam no histórico SQLite local e saem dele com a
+conversa. O Codex pode conservar uma cópia em `$CODEX_HOME/generated_images`
+(por padrão em `~/.codex`). Excluir a conversa não remove cópias externas.
+
+**Computador.** A abertura usa o nome do aplicativo visível no menu do sistema,
+sem argumentos livres. O terminal usa o lançador padrão. No Cinnamon/X11, o
+fechamento requer `gir1.2-wnck-3.0`. Confira a janela e confirme para enviar
+o pedido normal de fechamento. O aplicativo pode perguntar se deve salvar.
+A pesquisa abre a página de resultados do Google no navegador padrão. O chat
+não lê os resultados. As ações de desktop são locais e não chamam o Codex
+para decidir o que executar. O Google recebe os termos da busca. O texto
+da interação fica no histórico normal e pode entrar no contexto de mensagens
+posteriores.
+
+**Aprendizado.** Use `/aprender` para salvar uma preferência na memória
+compartilhada do Kit. Ela pode ser recuperada em conversas futuras. Não
+inclua segredos. A preferência não altera permissões nem treina o modelo.
+
+**Melhorias para revisão.** O comando `/melhorar` sem complemento pede ao
+agente que identifique uma falha. Acrescente um objetivo para direcioná-lo.
+O instalador grava a localização do repositório em `chat/source.txt`. O Kit
+envia ao Codex o objetivo e os módulos selecionados do chat, avatar, voz,
+microfone e estilo no último commit desse repositório. Não envia o perfil,
+o histórico nem edições locais pendentes como parte da proposta.
+
+A proposta contém substituições em arquivos permitidos e um teste de regressão.
+O Kit executa o teste novo na base e os testes do chat na cópia com a mudança.
+No Linux, requer Git, Python 3, `ps` e Bubblewrap (`bwrap`) com namespaces.
+Os testes usam uma cópia somente leitura sem rede ou acesso à pasta pessoal,
+com limites de recursos. Se o isolamento falhar, o Kit não executa os testes
+no sistema principal. Confira o resultado e clique em **Revisar alterações**
+para inspecionar o código e salvar um arquivo `.patch`. Mesmo com testes verdes,
+revise a mudança e valide a interface antes de incorporá-la. O agente não
+aplica, instala nem publica propostas automaticamente.
 
 ### Falar pelo microfone
 
