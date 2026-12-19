@@ -200,7 +200,13 @@ pronto para uso. A janela fica sobre as outras enquanto o chat estiver aberto,
 mesmo minimizado. No Cinnamon, use a composição de janelas para obter o fundo
 transparente.
 
-- Arraste o avatar para movê-lo. Um clique duplo traz o chat de volta.
+- Clique no **microfone** no canto inferior direito do avatar para falar,
+  mesmo com o chat minimizado. O contador vermelho indica a gravação. Clique
+  na **seta** para enviar a fala na conversa atual ou no **×** para descartar.
+  Se já houver um rascunho, a seta dá lugar ao botão de revisão, que abre o
+  chat com o texto para você conferir antes do envio.
+- Clique no **envelope** para ver a resposta ou conferir um aviso no chat.
+  Arraste o avatar para movê-lo. Um clique duplo traz o chat de volta.
   Clique com o botão direito para ajustar o tamanho ou desativar o modo.
 - Para usar uma imagem própria, escolha um PNG em repouso. Se quiser, adicione
   um segundo PNG com a boca aberta e o mesmo enquadramento. A troca da imagem
@@ -208,8 +214,8 @@ transparente.
   imagens personalizadas do perfil. Os originais ficam intactos.
 - **Ouvir resposta** anima o avatar. A animação acompanha a intensidade do
   áudio do Piper e da OpenAI. O Speech Dispatcher usa movimento simulado.
-  A animação funciona sem câmera ou microfone. Para ditar uma mensagem,
-  clique com o botão do meio no avatar.
+  A animação funciona sem câmera ou microfone. Para ditar diretamente no
+  campo de texto do chat, clique com o botão do meio no avatar.
 - **Ler novas respostas automaticamente** começa desligado. Quando ativado,
   funciona com a voz já configurada nas conversas normais e pode gerar custos
   na API da OpenAI. Nas privadas, a leitura continua local e manual.

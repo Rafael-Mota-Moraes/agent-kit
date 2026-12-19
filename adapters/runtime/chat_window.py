@@ -163,8 +163,10 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.hint.set_xalign(0.5)
         main.add(self.hint)
         self.show_all()
+        self.vtuber = None
         self.new()
         self.vtuber = VTuber(self, DATA / ".vtuber/profile.json")
+        self.connect("notify::is-active", self.focus_changed)
 
     def closed(self, *_):
         if self.recording:
@@ -194,8 +196,16 @@ class ChatWindow(Gtk.ApplicationWindow):
         return False
 
     def window_state(self, _, event):
-        if self.recording and event.new_window_state & Gdk.WindowState.ICONIFIED:
+        if self.recording and event.changed_mask & event.new_window_state & Gdk.WindowState.ICONIFIED:
             self.discard_voice()
+
+    def focus_changed(self, *_):
+        if self.is_active() and self.vtuber.overlay:
+            self.vtuber.overlay.message.hide()
+
+    def update_avatar(self, unread=False):
+        if self.vtuber and self.vtuber.overlay:
+            self.vtuber.overlay.update_controls(unread)
 
     def key(self, _, event):
         if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and not event.state & Gdk.ModifierType.SHIFT_MASK:
@@ -477,6 +487,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.discard.show()
         self.level.set_fraction(0)
         self.level.show()
+        self.update_avatar()
         GLib.timeout_add(80, self.mic_level, recording)
 
         def work():
@@ -494,12 +505,16 @@ class ChatWindow(Gtk.ApplicationWindow):
             return False
         if recording.started is not None:
             elapsed = int(monotonic() - recording.started)
-            self.notice.set_text(f"Ouvindo  ·  {elapsed // 60}:{elapsed % 60:02d}")
+            duration = f"{elapsed // 60}:{elapsed % 60:02d}"
+            self.notice.set_text(f"Ouvindo  ·  {duration}")
+            if self.vtuber.overlay:
+                self.vtuber.overlay.clock.set_text(duration)
             self.level.set_fraction(recording.level)
         return True
 
     def transcribing(self, recording):
         if self.recording is recording:
+            self.update_avatar()
             self.review.hide()
             self.send.set_sensitive(False)
             self.level.hide()
@@ -524,12 +539,13 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.buffer.insert(self.buffer.get_end_iter(), gap + text)
             self.buffer.place_cursor(self.buffer.get_end_iter())
             self.editor.scroll_mark_onscreen(self.buffer.get_insert())
-        self.idle(error)
+        self.idle(error, unread=not recording.send or bool(error))
         if text and recording.send:
             self.submit()
 
-    def idle(self, notice=""):
+    def idle(self, notice="", unread=False):
         self.job = None
+        self.update_avatar(unread)
         self.level.hide()
         self.discard.hide()
         self.review.hide()
@@ -586,6 +602,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.spinner.start()
         self.draw_messages(question)
         self.job = job = Reply()
+        self.update_avatar()
         args = self.session, list(self.turns), question, self.private
 
         def work():
@@ -608,7 +625,7 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.pending = None
             self.new(True)
             self.buffer.set_text(question)
-            self.idle(notice)
+            self.idle(notice, unread=True)
 
     def cancel(self):
         if self.job:
@@ -630,7 +647,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         else:
             self.buffer.set_text(question)
         self.draw_messages()
-        self.idle(notice)
+        self.idle(notice, unread=True)
         if (answer and not self.private and self.vtuber.overlay
                 and self.vtuber.profile.automatic and not self.voice.needs_setup()):
             self.toggle_speech(self.last_listen, answer)

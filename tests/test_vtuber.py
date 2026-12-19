@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from adapters.runtime import avatar
 
@@ -70,6 +70,53 @@ class ProfileTests(unittest.TestCase):
         png.write_bytes(b"<svg/>")
         with self.assertRaises(ValueError):
             vtuber.import_png(png)
+
+
+@unittest.skipIf(vtuber is None, "GTK ou Cairo indisponível")
+class FloatingMicTests(unittest.TestCase):
+    def setUp(self):
+        self.overlay = Mock()
+        self.chat = self.overlay.owner.chat
+        self.chat.job = None
+        self.chat.recording.finish.is_set.return_value = False
+        self.chat.text.return_value = ""
+        self.chat.is_active.return_value = False
+
+    def test_send_voice_without_opening_chat(self):
+        vtuber.Overlay.update_controls(self.overlay)
+        self.overlay.send.set_visible.assert_called_with(True)
+        self.overlay.discard.set_visible.assert_called_with(True)
+        self.overlay.mic.set_visible.assert_called_with(False)
+        vtuber.Overlay.send_voice(self.overlay)
+        self.chat.submit.assert_called_once_with()
+        self.overlay.show_chat.assert_not_called()
+
+    def test_hidden_draft_requires_review(self):
+        self.chat.text.return_value = "Rascunho"
+        vtuber.Overlay.update_controls(self.overlay)
+        self.overlay.send.set_visible.assert_called_with(False)
+        self.overlay.review.set_visible.assert_called_with(True)
+        vtuber.Overlay.send_voice(self.overlay)
+        self.chat.toggle_mic.assert_called_once_with()
+        self.overlay.show_chat.assert_called_once_with()
+        self.chat.submit.assert_not_called()
+
+    def test_transcription_reply_and_return_to_idle(self):
+        self.chat.recording.finish.is_set.return_value = True
+        vtuber.Overlay.update_controls(self.overlay)
+        self.overlay.spinner.set_visible.assert_called_with(True)
+        self.overlay.discard.set_visible.assert_called_with(True)
+        self.chat.recording = None
+        self.chat.job = object()
+        vtuber.Overlay.update_controls(self.overlay)
+        self.overlay.mic.set_visible.assert_called_with(False)
+        self.overlay.discard.set_visible.assert_called_with(False)
+        self.chat.job = None
+        vtuber.Overlay.update_controls(self.overlay, unread=True)
+        self.overlay.mic.set_visible.assert_called_with(True)
+        self.overlay.message.set_visible.assert_called_with(True)
+        vtuber.Overlay.send_voice(self.overlay)
+        self.chat.submit.assert_not_called()
 
 
 class MeterTests(unittest.TestCase):

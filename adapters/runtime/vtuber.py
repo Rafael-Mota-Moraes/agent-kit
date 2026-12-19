@@ -170,7 +170,33 @@ class Overlay(Gtk.Window):
         self.connect("configure-event", self.moved)
         self.connect("delete-event", self.dismiss)
         self.portrait = Portrait(owner.profile, owner.state)
-        self.add(self.portrait)
+        layer = Gtk.Overlay()
+        layer.add(self.portrait)
+        self.add(layer)
+        controls = Gtk.Box(spacing=4, halign=Gtk.Align.END, valign=Gtk.Align.END)
+        controls.get_style_context().add_class("avatar-controls")
+        layer.add_overlay(controls)
+
+        def button(icon, title, action):
+            control = Gtk.Button.new_from_icon_name(icon + "-symbolic", Gtk.IconSize.BUTTON)
+            control.set_tooltip_text(title)
+            control.get_accessible().set_name(title)
+            control.connect("clicked", lambda *_: action())
+            controls.add(control)
+            return control
+
+        chat = owner.chat
+        self.message = button("mail-unread", "Ver conversa", self.show_chat)
+        self.discard = button("window-close", "Descartar gravação", chat.discard_voice)
+        self.clock = Gtk.Label(label="0:00")
+        controls.add(self.clock)
+        self.spinner = Gtk.Spinner()
+        controls.add(self.spinner)
+        self.mic = button("audio-input-microphone", "Falar com o agente", chat.toggle_mic)
+        self.send = button("go-up", "Parar e enviar a fala", self.send_voice)
+        self.review = button("document-edit", "Revisar com o rascunho no chat", self.send_voice)
+        for item in (self.mic, self.send, self.review):
+            item.get_style_context().add_class("primary")
         size = owner.profile.size
         self.set_default_size(size, size)
         self.portrait.set_size_request(size, size)
@@ -179,6 +205,39 @@ class Overlay(Gtk.Window):
         monitor = display.get_monitor_at_point(*pos) if pos else display.get_primary_monitor()
         self.move(*owner.profile.place((monitor or display.get_monitor(0)).get_workarea()))
         self.show_all()
+        self.update_controls()
+
+    def show_chat(self):
+        self.owner.chat.deiconify()
+        self.owner.chat.present_with_time(Gtk.get_current_event_time())
+
+    def send_voice(self):
+        chat = self.owner.chat
+        if not chat.recording:
+            return
+        # Nunca envie junto um rascunho que pode estar oculto na janela minimizada.
+        if chat.text():
+            chat.toggle_mic()
+            self.show_chat()
+        else:
+            chat.submit()
+
+    def update_controls(self, unread=False):
+        chat = self.owner.chat
+        recording = chat.recording
+        listening = recording is not None and not recording.finish.is_set()
+        busy = chat.job is not None or (recording is not None and not listening)
+        draft = listening and bool(chat.text())
+        self.mic.set_visible(not busy and not listening)
+        self.message.set_visible(unread and not chat.is_active() and not busy and not listening)
+        self.discard.set_visible(recording is not None)
+        self.send.set_visible(listening and not draft)
+        self.review.set_visible(draft)
+        self.clock.set_visible(listening)
+        if listening:
+            self.clock.set_text("0:00")
+        self.spinner.set_visible(busy)
+        self.spinner.set_property("active", busy)
 
     def background(self, _, ctx):
         ctx.save()
@@ -198,20 +257,19 @@ class Overlay(Gtk.Window):
             self.owner.save_position()
 
     def dismiss(self, *_):
+        self.owner.chat.discard_voice()
         self.owner.disable()
         return True
 
     def press(self, _, event):
         self.drag = None
         if event.button == 2:
-            self.owner.chat.deiconify()
-            self.owner.chat.present_with_time(event.time)
+            self.show_chat()
             self.owner.chat.toggle_mic()
         elif event.button == 3:
             self.owner.configure()
         elif event.button == 1 and event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
-            self.owner.chat.deiconify()
-            self.owner.chat.present_with_time(event.time)
+            self.show_chat()
         elif event.button == 1:
             self.drag = int(event.x_root), int(event.y_root)
         return True
@@ -337,8 +395,9 @@ class VTuber:
         automatic.set_active(draft.automatic)
         body.add(automatic)
         body.add(label("Usa a voz do chat e pode gerar custos na API. Não se aplica ao modo privado."))
-        body.add(label("Arraste para mover. Clique duas vezes para abrir o chat.\n"
-                       "Botão do meio para falar e botão direito para configurar.\n"
+        body.add(label("Clique no microfone para falar e na seta para enviar.\n"
+                       "Arraste para mover. Clique duas vezes para abrir o chat.\n"
+                       "Clique com o botão direito para configurar.\n"
                        "O avatar e os ajustes ficam só neste computador."))
         error = label("", "subject")
         body.add(error)

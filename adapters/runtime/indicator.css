@@ -272,3 +272,28 @@ window.kit-chat, .kit-chat viewport, .kit-chat scrolledwindow {
     background: #342549;
 }
 .kit-chat .mic-level progress { background: #c598ff; }
+
+.avatar-controls { margin: 0 4px 4px 0; }
+.avatar-controls button, .avatar-controls spinner, .avatar-controls label {
+    min-height: 32px;
+    min-width: 32px;
+    border-radius: 24px;
+    background: #20152f;
+    color: #f6efff;
+    border: 1px solid #ab87dc;
+    padding: 0;
+    box-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.avatar-controls button:hover { background: #473064; }
+.avatar-controls button.primary {
+    background: linear-gradient(to bottom, #9154ed, #6430b7);
+    border-color: #d7b4ff;
+}
+.avatar-controls button.primary:hover { background: #9755fb; }
+.avatar-controls button:active { background: #4a257b; }
+.avatar-controls label {
+    background: #842047;
+    border-color: #ff9ebd;
+    font: bold 12px monospace;
+}
