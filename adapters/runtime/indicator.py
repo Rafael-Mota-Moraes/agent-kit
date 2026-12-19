@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Indicador do Cinnamon. Apenas consulta o estado local, sem abrir uma sessão."""
+"""Indicador do Cinnamon. O chat abre sob demanda em uma janela própria."""
 
 import json
 import os
@@ -140,6 +140,9 @@ def main():
             header = Gtk.MenuItem(sensitive=False)
             header.add(self.card)
             self.menu.append(header)
+            chat = action("chat-message-new", "Conversar com o agente", self.open_chat,
+                          symbol("go-next"))
+            self.menu.append(styled(chat, "chat-link"))
             self.usage = None
             self.usage_card = column(13)
             dashboard = styled(Gtk.MenuItem(), "usage")
@@ -167,6 +170,9 @@ def main():
             self.icon.set_visible(False)
             self.refresh()
             GLib.timeout_add_seconds(INTERVAL, self.refresh)
+
+        def open_chat(self):
+            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py")])
 
         def usage_gone(self, *_):
             self.usage = None

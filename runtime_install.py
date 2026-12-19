@@ -143,6 +143,8 @@ Terminal=false
         data / "icons/indicator.css": (BASE / "indicator.css").read_bytes(),
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
+    for name in ("chat.py", "chat_window.py", "identity.md"):
+        files[data / "chat" / name] = (BASE / name).read_bytes()
     robot = (BASE / "robot.svg").read_bytes()
     faces = {
         "ready": b"M15 21v4M25 21v4",
@@ -178,7 +180,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
             if not removing:
                 plan.add(path, content, executable=path == indicator)
         if not removing:
-            plan.notes.append("Indicador no login do Cinnamon. Requer Python do sistema com GTK 3 e XApp.")
+            plan.notes.append("Indicador no login do Cinnamon. Requer GTK 3 e XApp. Chat pessoal via Codex CLI.")
     if removing:
         if not owned:
             raise ValueError("Manifesto da instalação ausente. Nada removido.")

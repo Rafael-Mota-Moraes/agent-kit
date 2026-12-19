@@ -80,8 +80,8 @@ indicam que a última consulta ficou sem resposta. Passe o mouse para
 ler o estado ou clique para conferir sessões, fila, registros e o último backup.
 O serviço pode estar disponível enquanto há tarefas aguardando cota ou ociosidade.
 
-O indicador consulta `agent-kit status` a cada 15 segundos. Não chama modelos
-nem exibe textos do palácio. Para investigar um alerta, execute
+O indicador consulta `agent-kit status` a cada 15 segundos. A consulta periódica
+não chama modelos nem exibe textos do palácio. Para investigar um alerta, execute
 `agent-kit doctor` ou consulte os avisos com `agent-kit inbox`.
 
 Requer o applet de status XApp e o Python do sistema com PyGObject, GTK 3 e
@@ -101,6 +101,34 @@ Feche com **Esc** ou **×**. O painel guarda a posição até o AI Usage Bar rei
 O resumo usa as medições que o painel já coleta a cada cinco minutos.
 **Atualizar agora** solicita uma nova leitura de ambos. Ocultar o robô
 restaura o ícone do AI Usage Bar enquanto o painel estiver em execução.
+
+### Conversar com o agente
+
+Clique no robô e escolha **Conversar com o agente**. A janela abre fora de
+projetos e volta ao primeiro plano se já estiver aberta. Use **Enter** para
+enviar, **Shift + Enter** para pular linha e o botão de parar para interromper
+a resposta. Abrir a janela não gasta cota. Cada envio usa o Codex CLI instalado
+e autenticado na conta Linux e requer o serviço local ativo.
+
+- **Nova conversa** inicia um assunto. Em **Recentes**, clique no título para
+  retomar uma conversa. O Kit consulta memórias e recebe os eventos da pergunta
+  e da resposta. Mesmo se o envio falhar ou for interrompido, a pergunta pode
+  já ter sido registrada pelo serviço.
+- **Conversa privada** inicia um chat separado, sem gravar as mensagens no
+  histórico da janela nem na memória do Kit. O agente continua consultando
+  memórias. Ao fechar a janela ou trocar de conversa, o texto privado é descartado.
+  O serviço mantém o identificador e o modo da sessão.
+- A lixeira exclui apenas do histórico da janela. As memórias compartilhadas e
+  seus backups permanecem. O histórico normal fica em
+  `$XDG_DATA_HOME/agent-kit/conversations/history.sqlite` (por padrão em
+  `~/.local/share`), fora do backup do palácio. Evite enviar segredos.
+
+Em ambos os modos, o Codex recebe a mensagem, trechos da memória e os pares
+recentes de pergunta e resposta da conversa. Valem as políticas do provedor.
+O chat executa `codex exec` em uma pasta temporária, com sessão efêmera,
+sem hooks, ferramentas de shell ou pesquisa web. As mensagens são enviadas
+pela entrada padrão. A janela usa o contexto pessoal e não abre o projeto do
+terminal. O limite por mensagem é de 32 mil caracteres.
 
 ## Fluxo e componentes
 

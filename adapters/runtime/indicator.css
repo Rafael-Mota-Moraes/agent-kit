@@ -138,3 +138,97 @@ window.kit-usage, .kit-usage viewport {
 }
 .kit-usage button.tui-btn:hover { background: #7944d7; }
 .kit-usage scrollbar slider { background: #76569f; }
+
+.agent-kit menuitem.chat-link, .kit-chat button.primary, .kit-chat button.send {
+    background: linear-gradient(120deg, #7946dc, #6531b9);
+    color: white;
+    font-weight: 600;
+    border: 1px solid #8f5ee8;
+}
+.agent-kit menuitem.chat-link {
+    margin: 0 5px 10px;
+    padding: 12px 14px;
+}
+.agent-kit .chat-link image { color: white; }
+.agent-kit menuitem.chat-link:hover, .kit-chat button.primary:hover,
+.kit-chat button.send:hover { background: #8551ea; }
+
+window.kit-chat, .kit-chat viewport, .kit-chat scrolledwindow {
+    background-color: #0f0d15;
+    color: #f6f3ff;
+    font-family: "Inter", sans-serif;
+    font-size: 14px;
+}
+.kit-chat headerbar {
+    background: #181321;
+    border-bottom: 1px solid #30263f;
+    min-height: 42px;
+    box-shadow: none;
+    text-shadow: none;
+}
+.kit-chat label, .kit-chat image, .kit-chat button {
+    color: inherit;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+}
+.kit-chat .brand { color: #f6f3ff; font-weight: bold; }
+.kit-chat button {
+    background: none;
+    border: 1px solid transparent;
+    padding: 8px 11px;
+    box-shadow: none;
+    border-radius: 10px;
+    color: #cec6de;
+    font-size: 13px;
+}
+.kit-chat button:hover { background: #292236; color: white; }
+.kit-chat headerbar button { padding: 2px; }
+.kit-chat .sidebar, .kit-chat .sidebar viewport, .kit-chat .sidebar scrolledwindow {
+    background: #16131e;
+    color: #b5acc8;
+}
+.kit-chat .sidebar { padding: 20px 13px 14px; border-right: 1px solid #292234; }
+.kit-chat .secondary image, .kit-chat spinner { color: #c39fff; }
+.kit-chat .section, .kit-chat .empty, .kit-chat .source {
+    font-size: 12px;
+    padding: 6px 10px;
+    color: #a69bb7;
+}
+.kit-chat .section { margin-top: 10px; font-weight: bold; }
+.kit-chat .current { background: #302345; color: #e3ceff; }
+.kit-chat .topic { padding: 8px 24px; min-height: 40px; }
+.kit-chat .subject { color: #ded6ee; font-size: 14px; font-weight: 600; }
+.kit-chat .quiet { padding: 5px; color: #aa9dbf; }
+.kit-chat .messages { padding: 12px 32px 26px; }
+.kit-chat .greeting { font-size: 23px; font-weight: bold; }
+.kit-chat .intro { color: #b6adc9; }
+.kit-chat .question, .kit-chat .answer { font-size: 15px; }
+.kit-chat .question {
+    border: 1px solid #503670;
+    background: #33214e;
+    border-radius: 17px 17px 4px 17px;
+    padding: 12px 16px;
+    margin-left: 60px;
+}
+.kit-chat .answer { padding: 6px 0; }
+.kit-chat .status { margin: 4px 32px 12px; }
+.kit-chat .muted, .kit-chat .hint { color: #aba1bd; font-size: 12px; }
+.kit-chat .hint { margin: 10px 8px 16px; }
+.kit-chat .composer {
+    background: #1d1927;
+    border: 1px solid #514064;
+    border-radius: 19px;
+    margin: 2px 26px;
+    padding: 16px 13px 12px 18px;
+}
+.kit-chat .composer:focus-within { border-color: #9364da; }
+.kit-chat .composer scrolledwindow, .kit-chat textview, .kit-chat textview text {
+    background: transparent;
+    color: #f6f3ff;
+    caret-color: #c699ff;
+    font-size: 15px;
+}
+.kit-chat .placeholder { color: #a99eb9; font-size: 15px; }
+.kit-chat button.send { min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; }
+.kit-chat button.send:disabled { background: #393049; color: #ad9dc6; border-color: transparent; }
+.kit-chat scrollbar slider { background: #66537f; }
