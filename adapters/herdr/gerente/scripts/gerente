@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+import sys
+
+sys.dont_write_bytecode = True
+import subprocess
+
+from control import main
+
+try:
+    main()
+except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+    # O vetor de argumentos de um subprocesso pode conter texto privado.
+    sys.exit(
+        str(exc)
+        if isinstance(exc, (ValueError, OSError))
+        else "Falha na operação. Verifique status, escopo e diretório antes de repetir."
+    )

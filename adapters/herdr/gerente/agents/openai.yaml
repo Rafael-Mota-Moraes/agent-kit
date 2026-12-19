@@ -1,0 +1,6 @@
+interface:
+  display_name: "Gerente"
+  short_description: "Coordena tarefas paralelas no Herdr e revisa entregas"
+
+policy:
+  allow_implicit_invocation: false

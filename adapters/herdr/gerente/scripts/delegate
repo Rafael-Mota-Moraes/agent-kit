@@ -1,0 +1,5 @@
+#!/bin/sh
+# Mantém a chamada anterior como investigação somente de leitura.
+set -eu
+[ "$#" -eq 3 ] || { echo 'Uso: delegate nome opencode/modelo-free "tarefa"' >&2; exit 2; }
+exec "$(dirname "$0")/gerente" delegate "$1" investigator "$3" --model "$2" --accept 'Relate evidências e limitações.'

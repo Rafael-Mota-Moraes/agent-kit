@@ -1,0 +1,48 @@
+# Inventário observado em 19/12/2026. Os nomes identificam dependências externas.
+[ai-memory]
+name = "AI Memory"
+version = "3.5.1"
+source = "https://github.com/akitaonrails/ai-memory"
+local = ["adapters/ai-memory/preferences.toml"]
+external = ["ai-memory", "MCP", "hooks do Codex", "ai-memory-opencode2.ts"]
+skills = [
+  "ai-memory-durable-pages", "ai-memory-handoff", "ai-memory-learning-maintenance",
+  "ai-memory-messaging", "ai-memory-retrieval", "ai-memory-routing-install"
+]
+
+[ai-usagebar]
+name = "AI Usage Bar"
+source = "https://github.com/akitaonrails/ai-usagebar"
+version = "1.48.1"
+local = ["extensions/usagebar-opencode"]
+external = ["ai-usagebar", "linux-mint/ai-usagebar-tray", "tray_model.py", "GTK 3", "PyGObject", "OpenCode 2"]
+
+[codex]
+name = "Codex"
+version = "0.179.0"
+source = "https://github.com/openai/codex"
+local = ["adapters/codex", "adapters/herdr/codex.zsh"]
+external = ["codex", "mattpocock-skills 1.3.2", "plugins da OpenAI"]
+skills_source = "https://github.com/mattpocock/skills"
+skills = [
+  "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling",
+  "pr", "prototype", "research", "tdd", "wizard", "grilling", "writing-for-agents"
+]
+mcp = ["ai-memory", "sentry", "penpot", "node_repl"]
+bundled = ["codex-app-tools", "browser", "unified-computer-use", "visualize", "plan"]
+runtime = ["documents", "pdf", "spreadsheets", "presentations", "template-creator"]
+
+[opencode]
+name = "OpenCode"
+version = "2.6.4"
+source = "https://opencode.ai/"
+local = ["adapters/opencode", "tools/qwen"]
+external = ["opencode", "Jev Free (opcional)", "llama.cpp ou Transformers (opcionais)", "pesos GGUF (opcionais)"]
+mcp = ["ai-memory"]
+
+[herdr]
+name = "Herdr"
+version = "hc 0.1.23"
+source = "https://herdr.dev/"
+local = ["adapters/herdr", "adapters/codex/profiles"]
+external = ["herdr-app", "hc", "zsh", "Git", "curl", "Python 3.11+", "OpenCode", "Codex"]

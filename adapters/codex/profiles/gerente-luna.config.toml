@@ -1,0 +1,9 @@
+model = "gpt-6-luna"
+model_reasoning_effort = "medium"
+service_tier = "default"
+
+# Auxiliares de código usam o terminal do Herdr.
+[mcp_servers.penpot]
+enabled = false
+[mcp_servers.sentry]
+enabled = false

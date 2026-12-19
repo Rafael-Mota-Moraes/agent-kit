@@ -1,0 +1,35 @@
+#!/bin/sh
+# Abre um Codex interativo como filho do terminal atual do Herdr.
+set -eu
+if [ -z "${HC_TERMINAL_ID:-}" ] || [ -z "${HC_TERMINAL_SOCKET:-}" ]; then
+    echo 'Abra um terminal do Herdr para delegar com vínculo ao agente principal.' >&2
+    exit 1
+fi
+if [ "$#" -ne 2 ] || [ -z "$1" ] || [ -z "$2" ]; then
+    echo 'Uso: herdr-delegate nome "tarefa"' >&2
+    exit 2
+fi
+report="Ao concluir ou encontrar um bloqueio, comunique o resultado ao agente principal pelo comando hc send $HC_TERMINAL_ID com um resumo curto."
+if [ "${GERENTE_READONLY:-}" = 1 ]; then
+    report="Deixe o parecer neste terminal para leitura pelo gerente. Não execute hc send."
+fi
+task="Você é o subagente $1 do terminal $HC_TERMINAL_ID no Herdr. Trabalhe apenas no escopo abaixo. Não subdelegue. $report
+
+$2"
+# O perfil vem da política da entrega. Sem perfil, preserve o Codex interativo habitual.
+name=$1
+set -- --no-daemon
+case "${GERENTE_CODEX_PROFILE:-}" in
+    "") ;;
+    gerente-sol|gerente-astra|gerente-luna|gerente-astra-fast)
+        set -- "$@" --profile "$GERENTE_CODEX_PROFILE"
+        ;;
+    *) echo 'Perfil do gerente desconhecido.' >&2; exit 2 ;;
+esac
+if [ "${GERENTE_READONLY:-}" = 1 ]; then
+    set -- "$@" --sandbox read-only
+fi
+# Argumentos posicionais, sem interpretar o conteúdo da tarefa.
+exec "$HOME/.local/bin/hc" run --bg --json --parent "$HC_TERMINAL_ID" \
+    --label "gerente=${GERENTE_TAG:-manual}" --name "$name" --cwd "$PWD" -- \
+    /usr/bin/zsh -ic 'codex "$@"' herdr-codex "$@" "$task"

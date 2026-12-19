@@ -1,0 +1,9 @@
+# Provedores que não uso. Para religar, troque para true e configure a API key.
+[zai]
+enabled = false
+
+[openrouter]
+enabled = false
+
+[anthropic]
+enabled = false

@@ -1,0 +1,2 @@
+# Linhas de contexto de um diff unificado podem conter um espaço isolado.
+*.patch whitespace=-blank-at-eol

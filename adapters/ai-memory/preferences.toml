@@ -1,0 +1,6 @@
+# Fragmento local. O serviço administra a conexão e a autenticação.
+language = "en"
+
+[consolidation]
+max_input_tokens = 100000
+max_output_tokens = 32000

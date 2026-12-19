@@ -1,0 +1,286 @@
+#!/usr/bin/env python3
+"""Chat local com Qwen3.6 e acompanhamento do servidor de inferência."""
+
+import argparse
+import errno
+import fcntl
+import http.client
+import json
+import os
+import readline  # Habilita edição de linha e histórico com as setas no terminal.
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from contextlib import contextmanager
+from datetime import datetime
+from pathlib import Path
+
+from weights import MODEL_FILE, download, progress
+
+
+ROOT = Path(__file__).resolve().parent
+MODEL = "Qwen/Qwen3.6-35B-A3B"
+HOST = "127.0.0.1"
+DEFAULT_PORT = 18080
+HELP = "/limpar inicia outra conversa · /ajuda mostra os comandos · /sair encerra"
+
+
+def log_path(port):
+    return ROOT / "logs" / f"servidor-{port}.log"
+
+
+def api(port, route, payload=None, timeout=5):
+    url = f"http://{HOST}:{port}/v1/{route}"
+    data = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
+    request = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+    try:
+        return urllib.request.urlopen(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            detail = exc.read(8192).decode(errors="replace")
+        try:
+            error = json.loads(detail)
+            detail = error.get("error", error.get("detail", detail))
+            if isinstance(detail, dict):
+                detail = detail.get("message", detail)
+        except (ValueError, AttributeError):
+            pass
+        raise RuntimeError(f"HTTP {exc.code} — {detail or exc.reason}") from exc
+
+
+def model_ids(port):
+    with api(port, "models") as response:
+        return [item["id"] for item in json.load(response)["data"]]
+
+
+def server_command(args):
+    common = ["--host", HOST, "--port", str(args.port)]
+    if args.backend == "transformers":
+        binary = ROOT / ".venv/bin/transformers"
+        if not binary.is_file():
+            raise RuntimeError("O executável .venv/bin/transformers ainda não está instalado.")
+        return [str(binary), "serve", args.model, *common]
+
+    binary = next(
+        (str(p) for p in sorted((ROOT / ".runtime").glob("*/llama-server"), reverse=True)), None
+    ) or shutil.which("llama-server")
+    if not binary:
+        raise RuntimeError("Instale o llama-server ou extraia o pacote do llama.cpp em .runtime/.")
+    if not args.gguf.is_file():
+        raise RuntimeError(f"Falta o arquivo {args.gguf}. Baixe os pesos padrão com ./qwen download.")
+    return [
+        binary, "--model", str(args.gguf), "--alias", args.model, *common,
+        "--ctx-size", "262144", "--parallel", "1", "--no-mmproj",
+        "--device", args.device, "--log-timestamps",
+    ]
+
+
+@contextmanager
+def running_server(args):
+    log_port = args.port or DEFAULT_PORT
+    path = log_path(log_port)
+    path.parent.mkdir(exist_ok=True)
+    with path.open("a", buffering=1) as log:
+        try:
+            fcntl.flock(log, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError(f"Já existe um servidor da CLI usando {path.name}. Confira ./qwen logs --port {log_port}.")
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((HOST, log_port))
+            except OSError as exc:
+                if exc.errno != errno.EADDRINUSE:
+                    raise
+                if args.port is not None:
+                    raise RuntimeError(f"A porta {args.port} está ocupada. Use chat ou escolha --port.") from exc
+                probe.bind((HOST, 0))
+            args.port = probe.getsockname()[1]
+        command = server_command(args)
+        log.write(f"\n[{datetime.now().astimezone().isoformat(timespec='seconds')}] {args.backend} · {args.model} · {HOST}:{args.port}\n")
+        print(f"Carregando {args.model}. Acompanhe com ./qwen logs -f --port {log_port}", flush=True)
+        proc = subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            check_ready(args, proc, path)
+            yield proc
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+
+
+def check_ready(args, proc, path):
+    while proc.poll() is None:
+        try:
+            model_ids(args.port)
+            return
+        except (OSError, RuntimeError):
+            time.sleep(0.5)
+    with path.open("rb") as log:
+        log.seek(max(0, path.stat().st_size - 4000))
+        last_lines = log.read().decode(errors="replace").splitlines()[-6:]
+    raise RuntimeError(f"O servidor encerrou (código {proc.returncode}). {path}\n" + "\n".join(last_lines))
+
+
+def stream_reply(args, messages):
+    payload = {
+        "model": args.model, "messages": messages,
+        "stream": True, "stream_options": {"include_usage": True},
+        "chat_template_kwargs": {"enable_thinking": False},
+    }
+    if args.max_tokens is not None:
+        payload["max_tokens"] = args.max_tokens
+    started = time.monotonic()
+    parts = []
+    usage = {}
+    timings = {}
+    finished = False
+    reason = None
+    with api(args.port, "chat/completions", payload, timeout=None) as response:
+        for line in response:
+            if not line.startswith(b"data:"):
+                continue
+            data = line[5:].strip()
+            if not data:
+                continue
+            if data == b"[DONE]":
+                finished = True
+                break
+            chunk = json.loads(data)
+            if chunk.get("error"):
+                raise RuntimeError(str(chunk["error"]))
+            usage = chunk.get("usage") or usage
+            timings = chunk.get("timings") or timings
+            for choice in chunk.get("choices", []):
+                reason = choice.get("finish_reason") or reason
+                text = (choice.get("delta") or {}).get("content")
+                if text:
+                    print(text, end="", flush=True)
+                    parts.append(text)
+    if not (finished or reason):
+        raise RuntimeError("A conexão terminou antes do fim da resposta.")
+    if not parts:
+        raise RuntimeError("O servidor encerrou a geração sem texto de resposta.")
+    stats = [f"{time.monotonic() - started:.1f} s"]
+    if usage.get("completion_tokens") is not None:
+        stats.append(f"{usage['completion_tokens']} tokens de saída")
+    if timings.get("predicted_per_second"):
+        stats.append(f"{timings['predicted_per_second']:.1f} tokens/s")
+    if reason == "length":
+        stats.append("limite de tokens atingido")
+    print("\n" + " · ".join(stats), flush=True)
+    return "".join(parts)
+
+
+def chat(args):
+    print(f"{args.model} · {HOST}:{args.port}\n{HELP}", flush=True)
+    history = []
+    while True:
+        try:
+            prompt = input("\nVocê › ").strip()
+        except (KeyboardInterrupt, EOFError):
+            print()
+            return
+        if prompt == "/sair":
+            return
+        if prompt == "/limpar":
+            history.clear()
+            print("Conversa limpa.")
+            continue
+        if prompt == "/ajuda":
+            print(HELP)
+            continue
+        if not prompt:
+            continue
+        turn = history + [{"role": "user", "content": prompt}]
+        print("Qwen › ", end="", flush=True)
+        try:
+            answer = stream_reply(args, turn)
+        except KeyboardInterrupt:
+            print("\nGeração interrompida.")
+            continue
+        except (OSError, RuntimeError, ValueError, http.client.HTTPException) as exc:
+            print(f"\nFalha na resposta: {exc}", file=sys.stderr)
+            if not sys.stdin.isatty():
+                return 1
+            continue
+        history = turn + [{"role": "assistant", "content": answer}]
+
+
+def arguments():
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Sem argumentos, inicia o servidor e abre o chat.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("download", help="baixa ou retoma os pesos GGUF e verifica o SHA-256")
+    for name, help_text in [
+        ("run", "carrega o modelo e abre o chat"), ("serve", "mantém o servidor em primeiro plano"),
+        ("chat", "conversa com um servidor já aberto"), ("status", "consulta a API e os modelos"),
+        ("logs", "mostra os registros do servidor"),
+    ]:
+        cmd = commands.add_parser(name, help=help_text)
+        cmd.add_argument("--port", type=int, default=None if name == "run" else DEFAULT_PORT,
+                         help=f"porta local (padrão {DEFAULT_PORT})")
+        if name in {"run", "serve", "chat"}:
+            cmd.add_argument("--model", default=MODEL, help="identificador do modelo na API")
+        if name in {"run", "serve"}:
+            cmd.add_argument("--backend", choices=["llama", "transformers"], default="llama")
+            cmd.add_argument("--gguf", type=Path, default=MODEL_FILE, help="arquivo local para llama.cpp")
+            cmd.add_argument("--device", default="Vulkan1", help="dispositivo do llama.cpp (RTX 4050 nesta máquina, none para CPU)")
+        if name in {"run", "chat"}:
+            cmd.add_argument("--max-tokens", type=int, help="teto opcional de tokens por resposta")
+        if name == "logs":
+            cmd.add_argument("-f", "--follow", action="store_true", help="acompanha em tempo real")
+    args = parser.parse_args(sys.argv[1:] or ["run"])
+    if getattr(args, "port", None) is not None and not 1 <= args.port <= 65535:
+        parser.error("a porta deve estar entre 1 e 65535")
+    if getattr(args, "max_tokens", None) is not None and args.max_tokens < 1:
+        parser.error("--max-tokens deve ser positivo")
+    return args
+
+
+def main():
+    args = arguments()
+    if args.command == "download":
+        download()
+        return
+    if args.command == "logs":
+        log = log_path(args.port)
+        if not log.exists() and not args.follow:
+            print(f"Ainda não há logs para a porta {args.port}.")
+            return
+        options = ["-F"] if args.follow else []
+        os.execlp("tail", "tail", "-n", "50", *options, str(log))
+    if args.command == "status":
+        print(progress(), flush=True)
+        models = model_ids(args.port)
+        print(f"API online em http://{HOST}:{args.port}/v1")
+        print("Modelos:", ", ".join(models) or "nenhum listado")
+        return
+    if args.command == "chat":
+        model_ids(args.port)
+        return chat(args)
+    with running_server(args) as proc:
+        if args.command == "run":
+            return chat(args)
+        print(f"Servidor pronto. Conecte com ./qwen chat --port {args.port}. Ctrl+C encerra.", flush=True)
+        return proc.wait()
+
+
+if __name__ == "__main__":
+    try:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except urllib.error.URLError as exc:
+        sys.exit(f"API local indisponível ({exc.reason}). Inicie com ./qwen ou confira ./qwen logs.")
+    except (OSError, ValueError, RuntimeError, KeyError, http.client.HTTPException) as exc:
+        sys.exit(str(exc))
