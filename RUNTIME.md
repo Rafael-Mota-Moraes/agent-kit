@@ -126,9 +126,17 @@ e autenticado na conta Linux e requer o serviço local ativo.
 Clique no alto-falante **Ouvir resposta** abaixo de uma mensagem do agente
 para ouvi-la em português do Brasil. Clique de novo para parar. Outra leitura,
 um novo envio, a troca de conversa ou o fechamento da janela interrompem a
-fala. A leitura usa a voz local do eSpeak NG pelo Speech Dispatcher, inclusive
-nas conversas privadas. O chat não grava áudio nem faz outra chamada ao Codex.
-No Linux Mint, a leitura usa `python3-speechd`, `speech-dispatcher` e
+fala. A leitura é local, inclusive nas conversas privadas. O chat não grava áudio
+nem faz outra chamada ao Codex.
+
+Para usar a voz neural feminina [Helena](https://huggingface.co/brunodbarros/piper-tts-pt_BR-helena-medium)
+em pt-BR, execute `python3 tools/helena.py` uma vez na raiz do Kit e reabra a
+janela. Requer `uv` para obter o Piper e `paplay` para reproduzir o áudio.
+O modelo e as dependências ocupam cerca de 240 MiB em
+`$XDG_DATA_HOME/agent-kit/voice/helena` (por padrão em `~/.local/share`).
+Essa pasta é independente da atualização e remoção do indicador.
+Sem o modelo, o chat pede a voz feminina do eSpeak NG ao Speech Dispatcher.
+No Linux Mint, essa alternativa usa `python3-speechd`, `speech-dispatcher` e
 `speech-dispatcher-espeak-ng`.
 
 Em ambos os modos, o Codex recebe a mensagem, trechos da memória e os pares

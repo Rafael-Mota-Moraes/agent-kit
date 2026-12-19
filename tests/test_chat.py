@@ -106,6 +106,11 @@ class ReplyTests(unittest.TestCase):
 
 class SpeechTests(unittest.TestCase):
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        voice = patch.object(chat, "HELENA", Path(folder.name))
+        voice.start()
+        self.addCleanup(voice.stop)
         self.driver = Mock(SSIPError=IOError, SSIPResponseError=ValueError, SpawnError=RuntimeError)
         modules = patch.dict(sys.modules, speechd=self.driver)
         modules.start()
@@ -123,6 +128,7 @@ class SpeechTests(unittest.TestCase):
         self.driver.SSIPClient.assert_called_once_with("agent-kit-chat", address="unix_socket")
         self.client.set_output_module.assert_called_once_with("espeak-ng")
         self.client.set_language.assert_called_once_with("pt-BR")
+        self.client.set_voice.assert_called_once_with("FEMALE1")
         self.client.set_data_mode.assert_called_once_with(self.driver.DataMode.TEXT)
         self.assertEqual(self.client.speak.call_args.args, (message,))
         self.assertTrue(self.speech.finished.is_set())
@@ -157,3 +163,38 @@ class SpeechTests(unittest.TestCase):
         with patch.dict(sys.modules, speechd=None):
             with self.assertRaisesRegex(chat.ChatError, "python3-speechd"):
                 self.speech.play("sem voz")
+
+    @patch.object(subprocess, "Popen")
+    def test_local_helena_streams_only_through_pipes(self, popen):
+        (chat.HELENA / "helena.onnx").touch()
+        player, voice = Mock(), Mock(returncode=0)
+        player.wait.return_value = 0
+        popen.return_value.__enter__.side_effect = [player, voice]
+        text = "Frase privada em português"
+        self.speech.play(text)
+        self.driver.SSIPClient.assert_not_called()
+        play, synth = popen.call_args_list
+        self.assertEqual(play.args[0][0], "paplay")
+        self.assertIn("--rate=22050", play.args[0])
+        self.assertIn("helena.onnx", synth.args[0])
+        self.assertIn("--output-raw", synth.args[0])
+        self.assertIs(synth.kwargs["stdout"], player.stdin)
+        self.assertNotIn(text, str(synth.args[0]))
+        voice.communicate.assert_called_once_with(text.encode(), timeout=30)
+        player.stdin.close.assert_called_once()
+        self.assertTrue(self.speech.finished.is_set())
+
+    @patch.object(subprocess, "Popen")
+    def test_helena_cancel_stops_synthesis_and_audio(self, popen):
+        (chat.HELENA / "helena.onnx").touch()
+        player, voice = Mock(), Mock(returncode=-9)
+        popen.return_value.__enter__.side_effect = [player, voice]
+
+        def interrupt(*args, **kwargs):
+            self.speech.cancel()
+            player.kill.assert_called_once()
+            voice.kill.assert_called_once()
+
+        voice.communicate.side_effect = interrupt
+        self.speech.play("Parar aqui")
+        self.assertFalse(self.speech.processes)

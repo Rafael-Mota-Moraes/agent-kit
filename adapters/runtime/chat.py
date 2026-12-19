@@ -1,6 +1,6 @@
 """Conversas pessoais. O histórico local é independente dos episódios do Kit."""
 
-from contextlib import closing
+from contextlib import ExitStack, closing
 import json
 import os
 from pathlib import Path
@@ -14,6 +14,7 @@ import threading
 DATA = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "agent-kit"
 KIT = Path.home() / ".local/bin/agent-kit"
 LIMIT = 32000
+HELENA = DATA / "voice/helena"
 
 
 class ChatError(Exception):
@@ -116,17 +117,58 @@ def codex_path():
 
 
 class Speech:
-    """Uma conexão local por leitura permite parar só a voz desta janela."""
+    """Prefere a voz neural brasileira preparada localmente para este usuário."""
 
     _lock = threading.Lock()
 
     def __init__(self):
         self.finished = threading.Event()
+        self.processes = []
 
     def cancel(self):
         self.finished.set()
+        for process in self.processes:
+            process.kill()
+
+    def _helena(self, text):
+        # O áudio passa por um pipe privado. Só o texto da resposta vai para o stdin.
+        def start(stack, args, **kwargs):
+            proc = stack.enter_context(subprocess.Popen(
+                args, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL, **kwargs,
+            ))
+            stack.callback(proc.kill)
+            self.processes.append(proc)
+            if self.finished.is_set():
+                proc.kill()
+            return proc
+
+        try:
+            with ExitStack() as stack:
+                player = start(stack, [
+                    "paplay", "--raw", "--format=s16le", "--rate=22050", "--channels=1",
+                    "--latency-msec=100", "--client-name=Agent Kit",
+                ])
+                voice = start(stack, [
+                    "/usr/bin/python3", "-sB", "-m", "piper_tts", "-m", "helena.onnx",
+                    "--sentence-silence", "0.15", "--volume", "0.9", "--output-raw",
+                ], cwd=HELENA, stdout=player.stdin,
+                    env=dict(os.environ, PYTHONPATH=str(HELENA / "lib"), OPENBLAS_NUM_THREADS="1"))
+                player.stdin.close()
+                voice.communicate(text.encode(), timeout=max(30, len(text) / 3))
+                if (voice.returncode or player.wait(timeout=10)) and not self.finished.is_set():
+                    raise ChatError("A leitura foi interrompida. Confira a voz Helena e a saída de áudio.")
+        except (OSError, subprocess.TimeoutExpired):
+            raise ChatError("Não foi possível reproduzir a voz Helena.") from None
+        finally:
+            self.processes.clear()
+            self.finished.set()
 
     def play(self, text):
+        if (HELENA / "helena.onnx").is_file():
+            with self._lock:
+                if not self.finished.is_set():
+                    self._helena(text)
+            return
         try:
             import speechd
         except ImportError:
@@ -139,6 +181,7 @@ class Speech:
                 with closing(speechd.SSIPClient("agent-kit-chat", address="unix_socket")) as client:
                     client.set_output_module("espeak-ng")
                     client.set_language("pt-BR")
+                    client.set_voice("FEMALE1")
                     client.set_data_mode(speechd.DataMode.TEXT)
                     if self.finished.is_set():
                         return
