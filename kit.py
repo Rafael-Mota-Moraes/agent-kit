@@ -11,6 +11,31 @@ ROOT = Path(__file__).resolve().parent
 PROFILES = ("portable", "codex", "opencode", "herdr")
 
 
+def catalog():
+    with (ROOT / "catalog.toml").open("rb") as stream:
+        return tomllib.load(stream)
+
+
+def skill_names():
+    return sorted(path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md"))
+
+
+def list_skills():
+    entries = catalog()
+    packaged = skill_names()
+    groups = [
+        ("Kit · arquivos locais", packaged),
+        ("AI Memory · geridas pelo serviço", entries["ai-memory"]["skills"]),
+        ("Codex · sistema", entries["codex"]["system_skills"]),
+        ("Codex · plugins", entries["codex"]["plugin_skills"]),
+        ("Sessão conectada · extras opcionais", entries["codex"]["session_skills"]),
+    ]
+    for label, names in groups:
+        print(f"{label} ({len(names)})")
+        for name in names:
+            print(" ", name)
+
+
 def render(skill):
     """Entrega um texto único para uso em um chat sem suporte a skills."""
     text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
@@ -19,7 +44,11 @@ def render(skill):
         if not end:
             raise ValueError("Cabeçalho da skill sem fechamento.")
     general = (ROOT / "INSTRUCTIONS.md").read_text(encoding="utf-8")
-    return general.rstrip() + "\n\n" + text.strip()
+    result = general.rstrip() + "\n\n" + text.strip()
+    upstream = catalog()["mattpocock"]
+    if skill in upstream["skills"]:
+        result += "\n\n" + (ROOT / upstream["license"]).read_text(encoding="utf-8").strip()
+    return result
 
 
 def copy_tracked(source, target):
@@ -42,6 +71,17 @@ def copy_tracked(source, target):
 def build(folder, profile):
     instructions = ROOT / "INSTRUCTIONS.md"
     copy_tracked("skills", folder / "skills")
+    # Cada pasta pode ser instalada separadamente e leva sua licença.
+    upstream = catalog()["mattpocock"]
+    license_path = folder / upstream["license"]
+    for name in upstream["skills"]:
+        dest = folder / "skills" / name
+        if not (dest / "SKILL.md").is_file():
+            raise ValueError(f"Skill ausente no índice do Git: {name}")
+        shutil.copy2(license_path, dest / "LICENSE")
+    license_path.unlink()
+    if profile in ("codex", "herdr"):
+        copy_tracked("adapters/codex/skills", folder / "skills")
     manager = folder / "skills/gerente"
     if profile == "portable":
         shutil.copy2(instructions, folder)
@@ -79,19 +119,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="mostra integrações e dependências")
+    commands.add_parser("skills", help="lista skills do kit e as fornecidas externamente")
     chat = commands.add_parser("render", help="imprime uma skill em Markdown")
-    chat.add_argument("skill", choices=sorted(p.parent.name for p in
-                      (ROOT / "skills").glob("*/SKILL.md")))
+    chat.add_argument("skill", choices=skill_names())
     bundle = commands.add_parser("export", help="gera uma pasta nova sem instalar")
     bundle.add_argument("destination", type=Path)
     bundle.add_argument("--profile", choices=PROFILES, default="portable")
     args = parser.parse_args()
     try:
         if args.command == "list":
-            with (ROOT / "catalog.toml").open("rb") as stream:
-                for item in tomllib.load(stream).values():
-                    print(item["name"], item["version"], "·", ", ".join(item["local"]))
+            for item in catalog().values():
+                print(item["name"], item["version"], "·", ", ".join(item["local"]))
+                if item["external"]:
                     print("  Requer ou integra", ", ".join(item["external"]))
+        elif args.command == "skills":
+            list_skills()
         elif args.command == "render":
             print(render(args.skill))
         else:

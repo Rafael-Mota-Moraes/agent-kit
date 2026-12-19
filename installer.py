@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 from install_files import Plan, append_block, json_settings, preferences
 import kit
@@ -27,7 +28,7 @@ class Item:
 
 ITEMS = (
     Item("portable", "Kit portátil", "Instruções e skills em ~/.local/share/agent-kit/portable para usar em qualquer cliente."),
-    Item("codex", "Codex · instruções e skills", "Adiciona as regras ao AGENTS.md e instala o gerente no Codex.", ("codex",)),
+    Item("codex", "Codex · instruções e skills", "Instala regras e skills. Respeita a configuração do plugin de Matt Pocock.", ("codex",)),
     Item("opencode", "OpenCode · instruções e skills", "Inclui as orientações para Jev, as skills e o atalho opencode2.", ("opencode",)),
     Item("local", "OpenCode · provedor Qwen local", "Configura providers.local em 127.0.0.1:18080. Mantém o modelo principal atual.", ("opencode",)),
     Item("herdr", "Herdr · gerente com delegação", "Instala no Codex a versão completa, quatro perfis e herdr-delegate. Não abre agentes.", ("hc", "codex", "opencode", "curl", "zsh")),
@@ -64,6 +65,40 @@ def tray(plan, bindir, temp):
     plan.add(bindir / launcher.name, target.read_bytes(), executable=True)
 
 
+def install_skills(plan, source, target, *, codex=None, full=False):
+    bundled = set(kit.catalog()["mattpocock"]["skills"])
+    plugin = False
+    if codex:
+        config = codex / "config.toml"
+        plan.check(config)
+        if config.is_file():
+            plugins = tomllib.loads(config.read_text()).get("plugins", {})
+            # Uma desativação explícita também vale para a cópia avulsa.
+            plugin = "mattpocock-skills@mattpocock" in plugins
+        if plugin:
+            plan.notes.append("Matt Pocock gerido pelo plugin do Codex. Sem cópias duplicadas.")
+
+    for skill in sorted(source.iterdir()):
+        if not skill.is_dir():
+            continue
+        dest = target / skill.name
+        if skill.name in bundled:
+            if plugin:
+                continue
+            plan.check(dest)
+            if dest.exists():
+                # Não mesclar scripts e instruções de duas origens diferentes.
+                license_file = dest / "LICENSE"
+                plan.check(license_file)
+                if not license_file.is_file() or license_file.read_bytes() != (skill / "LICENSE").read_bytes():
+                    plan.notes.append(f"Skill existente de outra origem preservada em {dest}.")
+                    continue
+        if codex and skill.name == "gerente" and not full and (dest / "scripts/gerente").exists():
+            plan.notes.append("Gerente completo existente preservado. Marque Herdr para atualizá-lo.")
+            continue
+        plan.tree(skill, dest)
+
+
 def prepare(selected, home, temp, args=None):
     plan = Plan(home)
     adapters = kit.ROOT / "adapters"
@@ -88,18 +123,13 @@ def prepare(selected, home, temp, args=None):
         if full:
             plan.tree(folder / "profiles", codex)
             plan.tree(folder / "bin", bindir)
-        for skill in (folder / "skills").iterdir():
-            dest = codex / "skills" / skill.name
-            if not full and (dest / "scripts/gerente").exists():
-                plan.notes.append("Gerente completo existente preservado. Marque Herdr para atualizá-lo.")
-            else:
-                plan.tree(skill, dest)
+        install_skills(plan, folder / "skills", codex / "skills", codex=codex, full=full)
         if "codex" in selected:
             plan.copy(folder / "AGENTS.md", codex / "AGENTS.md", append_block)
     if "opencode" in selected:
         folder = temp / "opencode"
         kit.build(folder, "opencode")
-        plan.tree(folder / "skills", config / "opencode/skills")
+        install_skills(plan, folder / "skills", config / "opencode/skills")
         plan.copy(folder / "AGENTS.md", config / "opencode/AGENTS.md", append_block)
         shortcut = home / ".opencode/bin/opencode2"
         plan.copy(adapters / "opencode/opencode2", shortcut)

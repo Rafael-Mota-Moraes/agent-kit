@@ -22,15 +22,43 @@ name = "Codex"
 version = "0.179.0"
 source = "https://github.com/openai/codex"
 local = ["adapters/codex", "adapters/herdr/codex.zsh"]
-external = ["codex", "mattpocock-skills 1.3.2", "plugins da OpenAI"]
-skills_source = "https://github.com/mattpocock/skills"
-skills = [
-  "code-review", "codebase-design", "diagnosing-bugs", "domain-modeling",
-  "pr", "prototype", "research", "tdd", "wizard", "grilling", "writing-for-agents"
+external = ["codex", "plugins da OpenAI"]
+system_skills = [
+  "create-statusline", "imagegen", "openai-docs", "review-agent", "skill-creator", "skill-installer"
+]
+plugin_skills = [
+  "documents:documents", "pdf:pdf", "plan:plan", "presentations:Presentations",
+  "spreadsheets:Spreadsheets", "spreadsheets:excel-live-control",
+  "template-creator:template-creator", "visualize:visualize"
+]
+# Extras expostos pela sessão conectada, fora da lista do app-server local.
+session_skills = [
+  "pages:maintain-space", "pages:manage-schedules", "pages:organize-space",
+  "pages:page-comments", "pages:write-page", "plugin-management:plugin-management",
+  "sites:sites", "sites:sites-remix", "video-tool:video-understanding",
+  "work-pets:create-pet", "work-pets:pets", "work-pets:update-pet"
 ]
 mcp = ["ai-memory", "sentry", "penpot", "node_repl"]
 bundled = ["codex-app-tools", "browser", "unified-computer-use", "visualize", "plan"]
 runtime = ["documents", "pdf", "spreadsheets", "presentations", "template-creator"]
+
+[mattpocock]
+name = "Matt Pocock Skills"
+version = "1.3.2"
+source = "https://github.com/mattpocock/skills"
+revision = "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+license = "skills/LICENSE.mattpocock"
+local = ["skills", "adapters/codex/skills", "skills/LICENSE.mattpocock"]
+external = []
+skills = [
+  "ask-matt", "code-review", "codebase-design", "diagnosing-bugs",
+  "domain-modeling", "grill-me", "grill-with-docs", "grilling",
+  "handoff", "implement", "implement-spec", "improve-codebase-architecture",
+  "pr", "prototype", "research", "retro",
+  "setup-matt-pocock-skills", "tdd", "teach", "to-questionnaire",
+  "to-spec", "to-tickets", "triage", "wait-what",
+  "wayfinder", "wizard", "writing-for-agents"
+]
 
 [opencode]
 name = "OpenCode"

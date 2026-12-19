@@ -48,6 +48,33 @@ class BundleTests(unittest.TestCase):
         self.assertNotIn("description:", text)
         self.cli("render", "../local", success=False)
 
+    def test_bundled_skills(self):
+        catalog = tomllib.loads((ROOT / "catalog.toml").read_text())
+        library = catalog["mattpocock"]
+        names = set(library["skills"])
+        self.assertEqual(len(names), 27)
+        self.assertEqual(names, {p.name for p in (ROOT / "adapters/codex/skills").iterdir()})
+        listing = self.cli("skills").splitlines()
+        self.assertIn("  ai-memory-retrieval", listing)
+        self.assertIn("  documents:documents", listing)
+        self.assertIn("  skill-creator", listing)
+        self.assertIn("  pages:write-page", listing)
+        self.assertIn("Matt Pocock", self.cli("render", "grilling"))
+        for profile in ("portable", "opencode", "codex", "herdr"):
+            self.cli("export", profile, "--profile", profile)
+            folder = self.home / profile / "skills"
+            for name in names:
+                self.assertIn("  " + name, listing)
+                skill = folder / name
+                self.assertIn(f"name: {name}\n", (skill / "SKILL.md").read_text())
+                self.assertEqual((skill / "LICENSE").read_bytes(),
+                                 (ROOT / library["license"]).read_bytes())
+                self.assertEqual((skill / "agents/openai.yaml").is_file(),
+                                 profile in ("codex", "herdr"))
+            for path in ("tdd/mocking.md", "diagnosing-bugs/scripts/hitl-loop.template.sh",
+                         "wizard/template.sh", "pr/CREDITS.md"):
+                self.assertTrue((folder / path).is_file())
+
     def test_portable(self):
         self.cli("export", "kit portátil")
         target = self.home / "kit portátil"

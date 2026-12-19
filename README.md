@@ -1,6 +1,6 @@
 # Agent Kit
 
-O Agent Kit reúne minhas instruções, skills e personalizações para assistentes de IA. A [skill gerente](skills/gerente/SKILL.md) pode ser usada em qualquer chat que aceite texto. Os recursos de automação dependem das ferramentas escolhidas.
+O Agent Kit reúne minhas instruções, skills e personalizações para assistentes de IA. Inclui a [skill gerente](skills/gerente/SKILL.md) e [27 skills de Matt Pocock](INTEGRATIONS.md#skills-de-matt-pocock) para engenharia e produtividade. Os recursos de automação dependem das ferramentas escolhidas.
 
 [Primeira instalação](#instalação-interativa) · [Componentes](#o-que-instalar) · [Atualização](#atualizar-o-kit) · [Backup](#backup-e-restauração) · [Uso sem instalar](#usar-em-outro-ambiente) · [Solução de problemas](#solução-de-problemas)
 
@@ -18,6 +18,19 @@ Confira clientes e fontes na prévia. A opção `--personal` inclui históricos 
 Para começar apenas com conversas novas, selecione os clientes explicitamente
 com `./install.sh --activate runtime codex opencode`. O processamento autônomo
 por assinatura exige a opção adicional `--background-codex`.
+
+## Skills disponíveis
+
+Use `python3 kit.py skills` para consultar o inventário do repositório por origem.
+As pastas em [skills/](skills/) incluem os arquivos auxiliares de cada skill.
+Por exemplo, `python3 kit.py render grilling` mostra o texto para uma entrevista
+e `python3 kit.py render tdd` mostra o fluxo de desenvolvimento orientado a testes.
+
+Os perfis portátil, Codex, Herdr e OpenCode incluem as 28 skills do kit.
+Se o plugin de Matt Pocock já estiver configurado no Codex, o instalador mantém
+essa escolha e evita instalar cópias avulsas. O OpenCode recebe os arquivos
+diretamente. As skills do AI Memory, as de sistema e as fornecidas por plugins
+da OpenAI dependem das respectivas [integrações](INTEGRATIONS.md).
 
 ## Instalação interativa
 

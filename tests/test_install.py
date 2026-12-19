@@ -96,6 +96,26 @@ class InstallTests(unittest.TestCase):
         self.assertIn("USAGEBAR_SRC", self.cli("codex", "tray", answers="s\n", success=False))
         self.assertFalse((self.home / ".codex").exists())
 
+    def test_skills_respect_plugin_and_local_override(self):
+        config = self.fixture(".codex/config.toml",
+                              '[plugins."mattpocock-skills@mattpocock"]\nenabled = true\n')
+        custom = self.fixture(".config/opencode/skills/tdd/SKILL.md", "personalizada")
+        self.cli("codex", "opencode", answers="s\n")
+        self.assertEqual(custom.read_text(), "personalizada")
+        self.assertFalse((custom.parent / "mocking.md").exists())
+        self.assertTrue((self.home / ".config/opencode/skills/grilling/SKILL.md").is_file())
+        self.assertFalse((self.home / ".codex/skills/grilling").exists())
+        self.assertTrue((self.home / ".codex/skills/gerente/SKILL.md").is_file())
+        config.write_text(config.read_text().replace("true", "false"))
+        self.cli("codex", answers="s\n")
+        self.assertFalse((self.home / ".codex/skills/grilling").exists())
+        config.unlink()
+        self.cli("codex", answers="s\n")
+        self.assertTrue((self.home / ".codex/skills/grilling/SKILL.md").is_file())
+        self.assertIn("allow_implicit_invocation: false",
+                      (self.home / ".codex/skills/teach/agents/openai.yaml").read_text())
+        self.assertIn("Nenhum arquivo alterado", self.cli("codex", "opencode"))
+
     def test_unknown_shell_function_is_preserved(self):
         zsh = self.fixture(".zshenv", "function codex { echo local; }\n")
         self.cli("zsh", answers="s\n", success=False)

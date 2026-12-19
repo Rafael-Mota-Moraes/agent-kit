@@ -10,6 +10,11 @@ Em outra máquina, obtenha o [AI Memory](https://github.com/akitaonrails/ai-memo
 
 Gere os hooks, as skills e a autenticação no novo ambiente. O repositório não contém o banco, a wiki, as experiências do gerente, os dados coletados nem o segredo de acesso ao serviço. Clonar o kit não recupera essas memórias.
 
+Para restaurar as seis skills do AI Memory na pasta compartilhada dos clientes,
+use `ai-memory install-skills --scope global --agent agents` após instalar o serviço.
+O diretório padrão é `~/.agents/skills/`. Não é preciso copiar a wiki para
+recuperar essas instruções.
+
 ## AI Usage Bar
 
 A [extensão](extensions/usagebar-opencode) acrescenta o cartão do OpenCode, lê métricas do banco local em modo de leitura e consulta cotas pela CLI. O painel base e `tray_model.py` vêm de [AI Usage Bar 1.48.1](https://github.com/akitaonrails/ai-usagebar). A [licença do projeto original](extensions/usagebar-opencode/LICENSE.upstream) acompanha o patch.
@@ -35,7 +40,23 @@ Mantenha os três arquivos juntos. O painel requer o ambiente gráfico e os recu
 
 O perfil `codex` fornece a skill com `allow_implicit_invocation` desativado. Compare a pasta exportada com a instalação em `~/.codex/skills/gerente/` antes de escolher a versão. Incorpore as regras pertinentes ao `AGENTS.md` já em uso.
 
-O catálogo identifica os plugins fornecidos pelo cliente, as skills de [Matt Pocock](https://github.com/mattpocock/skills) e os servidores MCP encontrados. Refaça as conexões necessárias no próprio cliente. A lista registra o ambiente observado, sem garantia de acesso em outra conta. O modelo principal, a política de aprovação, o sandbox e a confiança por projeto continuam sob controle da instalação local.
+O catálogo identifica as skills do sistema, as dos plugins da OpenAI e os servidores MCP encontrados. Refaça as conexões necessárias no próprio cliente. A lista registra o ambiente observado, sem garantia de acesso em outra conta. O modelo principal, a política de aprovação, o sandbox e a confiança por projeto continuam sob controle da instalação local.
+
+## Skills de Matt Pocock
+
+O kit incorpora as 27 skills do [manifesto 1.3.2](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb), com a [licença MIT](skills/LICENSE.mattpocock).
+O campo `mattpocock.skills` do [catálogo](catalog.toml) contém os nomes.
+As pastas de engenharia e produtividade foram reunidas em `skills/<nome>/`.
+O exemplo de troca de cliente em `ask-matt/PHASE-BOUNDARIES.md` usa nomes
+genéricos. As políticas de invocação ficam em `adapters/codex/skills/` e
+acompanham os perfis Codex e Herdr. Os pacotes incluem uma licença por pasta.
+
+Durante a instalação, uma entrada `mattpocock-skills@mattpocock` na tabela
+`plugins` do Codex tem precedência, inclusive quando desativada. Uma pasta
+local de mesmo nome sem a licença correspondente é preservada. A exportação
+para outra máquina sempre inclui o conjunto completo. Para atualizar, confira
+os arquivos publicados no manifesto da nova versão, os créditos, a licença
+e a revisão registrada no catálogo. Evite importar o cache inteiro.
 
 ## OpenCode
 
