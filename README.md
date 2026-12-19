@@ -1,37 +1,107 @@
 # Agent Kit
 
-Uma fonte em Markdown para as instruções e skills que uso em diferentes assistentes. As integrações com CLIs, modelos, assinaturas e ambiente gráfico ficam separadas. A [skill gerente](skills/gerente/SKILL.md) funciona até numa conversa sem acesso ao terminal, dentro das capacidades dessa conversa.
+O Agent Kit reúne minhas instruções, skills e personalizações para assistentes de IA. A [skill gerente](skills/gerente/SKILL.md) pode ser usada em qualquer chat que aceite texto. Os recursos de automação dependem das ferramentas escolhidas.
+
+[Primeira instalação](#instalação-interativa) · [Componentes](#o-que-instalar) · [Atualização](#atualizar-o-kit) · [Backup](#backup-e-restauração) · [Uso sem instalar](#usar-em-outro-ambiente) · [Solução de problemas](#solução-de-problemas)
 
 ## Instalação interativa
 
-No clone do repositório, execute como usuário comum. O instalador usa Python 3.11 ou mais recente e Git.
+Em uma máquina nova, use um terminal Linux com Git e Python 3.11 ou mais recente. O repositório é **privado**. Autentique o Git com uma conta que tenha acesso a `Rafael-Mota-Moraes/agent-kit`. Execute os comandos como usuário comum, sem `sudo`.
 
 ~~~sh
+git clone https://github.com/Rafael-Mota-Moraes/agent-kit.git
+cd agent-kit
 ./install.sh
 ~~~
 
-Use **↑ e ↓** para navegar, **Espaço** para marcar ou desmarcar e **Enter** para revisar os arquivos. **A** alterna entre todos e nenhum. **Esc** ou **Q** sai do menu. Em terminais simples, digite os números separados por espaços e confirme a seleção com uma linha vazia.
+Se já tiver o clone, siga [Atualizar o kit](#atualizar-o-kit). Para explorar as opções sem gravar arquivos pessoais, use `./install.sh --dry-run` dentro do repositório.
 
-Na prévia, **S** confirma, **V** volta à lista e **Enter** cancela. O instalador mostra quais arquivos serão criados ou atualizados e avisa sobre comandos ausentes. Ele cuida das personalizações do kit. Programas de terceiros, serviços, autenticação e pesos dos modelos ficam por conta do ambiente.
+### Como escolher
+
+O menu começa com todas as opções desmarcadas. Ao navegar, leia a descrição do item em destaque.
+
+| Etapa | Teclas | Ação |
+| --- | --- | --- |
+| Menu | **↑** e **↓** | Navegar pelos componentes |
+| Menu | **Espaço** | Marcar ou desmarcar o item atual |
+| Menu | **A** | Alternar entre todos e nenhum |
+| Menu | **Enter** | Revisar os arquivos que serão criados ou atualizados |
+| Menu | **Esc** ou **Q** | Sair sem instalar |
+| Prévia | **S** e **Enter** | Confirmar a instalação |
+| Prévia | **V** e **Enter** | Voltar ao menu mantendo a seleção |
+| Prévia | **Enter** com a resposta vazia | Cancelar |
+
+Em um terminal simples, digite os números separados por espaços, por exemplo `1 3`, e pressione **Enter**. Confira as marcações e envie uma linha vazia para revisar.
+
+**O instalador aplica as personalizações do repositório.** Ele avisa sobre comandos ausentes. Instale os programas de terceiros e configure contas, serviços, plugins e conexões MCP separadamente. A instalação não baixa modelos, não inicia agentes e não transfere conversas ou memórias.
+
+### O que instalar
+
+Para começar com um cliente, marque `codex` ou `opencode`. Para usar o gerente completo com o Codex no Herdr, marque `codex` e `herdr`. Acrescente `zsh` se quiser a função de shell. Para ler a skill em outro assistente, escolha `portable`.
+
+| Opção | O que muda nos caminhos padrão |
+| --- | --- |
+| `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
+| `codex` | Integra instruções em `~/.codex/AGENTS.md` e instala as skills em `~/.codex/skills/`. Preserva o gerente completo já instalado. |
+| `opencode` | Instala instruções com as [regras do Jev](adapters/opencode/jev.md) e skills em `~/.config/opencode/`. O atalho `~/.opencode/bin/opencode2` espera `opencode` na mesma pasta. |
+| `local` | Configura `providers.local` em `~/.config/opencode/opencode.json` para usar Qwen em `127.0.0.1:18080`. Mantém a escolha do modelo principal. |
+| `herdr` | Instala no Codex o [gerente completo](adapters/herdr/gerente/HERDR.md), quatro perfis auxiliares e `~/.local/bin/herdr-delegate`. Requer `hc` em `~/.local/bin/` e Zsh em `/usr/bin/zsh`. |
+| `zsh` | Adiciona a função `codex` a `~/.zshenv` para os terminais do Herdr. Abra um novo terminal para usá-la. |
+| `appearance` | Aplica tema escuro, som, fonte e espaçamento em `~/.config/herdr-app/settings.json`. |
+| `memory` | Aplica idioma inglês e limites de consolidação em `~/.local/share/ai-memory/config.toml`. O serviço, os hooks e as seis skills são geridos pelo [AI Memory](INTEGRATIONS.md#ai-memory). |
+| `tray` | Adiciona o cartão do OpenCode ao painel Cinnamon do AI Usage Bar 1.48.1 em `~/.local/bin/`. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
+| `providers` | Desativa Z.ai, OpenRouter e Anthropic em `~/.config/ai-usagebar/config.toml`. É independente do cartão do OpenCode. |
+| `qwen` | Instala `~/.local/bin/qwen`, a CLI e exemplos em `~/.local/share/agent-kit/qwen/`. Veja [como preparar o servidor e os pesos](tools/qwen/README.md). |
+
+Os destinos respeitam `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `AI_MEMORY_DATA_DIR` e `ZDOTDIR` quando definidos. Confira os caminhos na prévia. O instalador recusa destinos fora da pasta pessoal ou que passem por links simbólicos.
+
+### Escolher pelo nome e conferir a instalação
+
+Para listar as opções e simular uma combinação antes de instalar, execute na raiz do clone.
 
 ~~~sh
 ./install.sh --list
-./install.sh --dry-run
 ./install.sh --dry-run codex opencode herdr
 ~~~
 
-| Opção | Efeito |
-| --- | --- |
-| `portable` | Copia o kit neutro para `~/.local/share/agent-kit/portable/` |
-| `codex` e `opencode` | Instala as skills e integra as instruções ao `AGENTS.md` de cada cliente selecionado. O OpenCode inclui Jev e o atalho `opencode2` |
-| `herdr` | Instala o gerente completo no Codex, quatro perfis e o lançador. Ao combinar com `codex`, mantém só a versão completa da skill |
-| `zsh` e `appearance` | Permite escolher separadamente a função de shell do Herdr e as preferências visuais |
-| `memory` | Aplica idioma e limites de consolidação do AI Memory, sem ativar a coleta |
-| `tray` | Adiciona o cartão do OpenCode ao painel Cinnamon do AI Usage Bar 1.48.1 em `~/.local/bin/`. Também aceita os [fontes via USAGEBAR_SRC](INTEGRATIONS.md#ai-usage-bar) |
-| `providers` | Desativa Z.ai, OpenRouter e Anthropic no AI Usage Bar |
-| `qwen` e `local` | Instala a CLI local e configura o provedor do OpenCode de forma independente, preservando o modelo principal |
+Se a prévia estiver correta, repita sem `--dry-run`. Ao informar os nomes, você pula o menu e ainda pode revisar e confirmar a gravação.
 
-O instalador ignora arquivos idênticos e guarda cópias dos que serão atualizados em `~/.local/state/agent-kit/backups/`, com a estrutura relativa à pasta pessoal. Para recuperar um arquivo, compare a cópia com a versão em uso e restaure o conteúdo desejado. Desmarcar uma opção preserva o componente instalado. As alterações em instruções e no Zsh usam blocos delimitados. Os ajustes JSON e TOML preservam as demais chaves. Links simbólicos e caminhos fora da pasta pessoal interrompem a preparação para revisão.
+~~~sh
+./install.sh codex opencode herdr
+~~~
+
+Para conferir o resultado, repita a simulação com os mesmos nomes. Se os arquivos continuam idênticos, a prévia mostra `Arquivos a gravar: 0`. Essa verificação cobre os arquivos do kit. Confirme as dependências e o acesso de cada cliente com o [guia das integrações](INTEGRATIONS.md).
+
+## Atualizar o kit
+
+Abra um terminal na pasta `agent-kit` do clone existente. Confira a branch `main` e eventuais edições locais antes de atualizar. Se houver mudanças próprias, preserve-as antes de continuar.
+
+~~~sh
+git status --short --branch
+git pull --ff-only
+./install.sh
+~~~
+
+O `git pull` atualiza o clone. No menu, marque de novo os componentes que deseja atualizar. O instalador ignora arquivos idênticos. Desmarcar um componente mantém a instalação existente. Para atualizar o gerente completo, selecione `herdr`.
+
+## Backup e restauração
+
+Antes de substituir arquivos, o instalador cria um backup privado em `~/.local/state/agent-kit/backups/` e informa o caminho exato. Cada cópia mantém o caminho relativo à pasta pessoal. Por exemplo, a versão anterior de `~/.codex/AGENTS.md` fica em `<pasta-do-backup>/.codex/AGENTS.md`. Arquivos recém-criados não têm versão anterior.
+
+Para desfazer uma mudança, localize o backup da execução, compare o arquivo salvo com o atual e restaure apenas o conteúdo desejado. Preserve edições feitas depois da instalação. Trate os backups como dados privados, pois arquivos de configuração preexistentes podem conter segredos.
+
+O instalador atualiza blocos delimitados em `AGENTS.md` e `.zshenv` e preserva chaves alheias nos ajustes JSON e TOML. Não há desinstalação automática. Para retirar uma integração, remova somente os blocos ou arquivos que identificou como pertencentes ao kit.
+
+## Solução de problemas
+
+| Sintoma | O que conferir |
+| --- | --- |
+| `Repository not found` ao clonar | Confira se a conta autenticada no Git tem acesso ao repositório privado. Se já usa GitHub CLI com essa conta, pode clonar com `gh repo clone Rafael-Mota-Moraes/agent-kit`. |
+| Python incompatível ou Git ausente | Confira `python3 --version` e `git --version`. Use Python 3.11 ou mais recente e um clone Git, pois a exportação lê a lista de arquivos versionados. |
+| Apareceu uma lista numerada | Use os números ou amplie o terminal para pelo menos 50 colunas e 12 linhas. A lista também funciona sem suporte a `curses`. |
+| Falta o painel Cinnamon | Defina `USAGEBAR_SRC` com a pasta do código-fonte do AI Usage Bar 1.48.1, que contém `linux-mint/`, ou desmarque `tray` e prossiga com os demais itens. |
+| Conflito na função `codex` ou na configuração | Confira o arquivo indicado e desmarque a opção em conflito para instalar as demais. Compare o trecho em [codex.zsh](adapters/herdr/codex.zsh) antes de combiná-lo com uma função sua. |
+| `git pull --ff-only` recusado | Confira a branch e o histórico local. Se as versões divergiram, resolva a divergência antes de reinstalar. |
 
 ## Usar em outro ambiente
 
