@@ -40,6 +40,7 @@ ITEMS = (
     Item("qwen", "Qwen · comando local", "Instala o comando qwen e exemplos do OpenCode, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
     Item("runtime", "Agente pessoal · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
     Item("claude", "Claude Code · integração", "Instala os hooks e instruções do agente local.", ("claude",)),
+    Item("indicator", "Agente pessoal · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
 )
 KEYS = {item.key for item in ITEMS}
 
@@ -162,7 +163,7 @@ def prepare(selected, home, temp, args=None):
             plan.copy(adapters / "opencode" / name, folder / name)
         script = f'#!/bin/sh\nexec {shlex.quote(str(folder / "qwen"))} "$@"\n'
         plan.add(bindir / "qwen", script.encode(), executable=True)
-    if selected & {"runtime", "claude"}:
+    if selected & {"runtime", "claude", "indicator"}:
         runtime_install.prepare(plan, home, temp, selected, sources=args.source if args else (),
                                 backup=args.backup_dir if args else None,
                                 background=args.background_codex if args else False)

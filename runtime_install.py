@@ -122,6 +122,33 @@ def configs(plan, home, clients, binary, removing=False):
         edit(folder / "settings.json", lambda old: hooks(old, "claude"))
 
 
+def indicator_files(binary, config, data):
+    launcher = binary.with_name("agent-kit-indicator")
+    command = str(launcher).replace("%", "%%")
+    if any(c in command for c in "\r\n"):
+        raise ValueError("Caminho incompatível com a inicialização do Cinnamon.")
+    for char in ('\\', '"', '$', '`'):
+        command = command.replace(char, '\\' + char)
+    command = command.replace('\\', '\\\\')
+    desktop = f"""[Desktop Entry]
+Type=Application
+Name=Agent Kit
+Comment=Estado do agente pessoal
+Exec="{command}"
+OnlyShowIn=X-Cinnamon;Cinnamon;
+Terminal=false
+"""
+    files = {
+        launcher: (BASE / "indicator.py").read_bytes(),
+        config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
+    }
+    robot = (BASE / "robot.svg").read_bytes()
+    colors = {"ready": "#59e3a6", "busy": "#65bcff", "attention": "#ffbe46", "offline": "#ff727c"}
+    for state, color in colors.items():
+        files[data / f"icons/agent-kit-{state}.svg"] = robot.replace(b"#59e3a6", color.encode())
+    return files
+
+
 def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, background=False):
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "agent-kit"
     config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
@@ -135,6 +162,14 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     plan.check(manifest)
     owned = json.loads(manifest.read_text()) if manifest.is_file() else {}
     paths = [service, binary, *(data / "bridge" / key for key in modules)]
+    indicator = binary.with_name("agent-kit-indicator")
+    if "indicator" in clients or str(indicator) in owned:
+        for path, content in indicator_files(binary, config, data).items():
+            paths.append(path)
+            if not removing:
+                plan.add(path, content, executable=path == indicator)
+        if not removing:
+            plan.notes.append("Indicador no login do Cinnamon. Requer Python do sistema com GTK 3 e XApp.")
     if removing:
         if not owned:
             raise ValueError("Manifesto da instalação ausente. Nada removido.")
@@ -293,6 +328,8 @@ def discover(home):
     codex = Path(os.getenv("CODEX_HOME") or home / ".codex")
     memory = Path(os.getenv("AI_MEMORY_DATA_DIR") or data / "ai-memory")
     clients = {"runtime"}
+    if "cinnamon" in os.getenv("XDG_CURRENT_DESKTOP", "").lower():
+        clients.add("indicator")
     for name, path in (
         ("opencode", config / "opencode"),
         ("codex", codex),

@@ -21,6 +21,7 @@ A prévia não ativa clientes nem importa conversas. Remova `--dry-run` para
 obter a confirmação de instalação. Verifique cuidadosamente as opções.
 
 - `--personal` seleciona os clientes detectados e mostra as fontes encontradas.
+  No Cinnamon, também seleciona o indicador do agente.
   Inclui o gerente completo quando há Codex e Herdr. Para selecionar manualmente,
   use `runtime codex opencode` e, se desejar, `claude herdr`.
 - `--activate` inicia agora e habilita no login. `--boot` também pede ao
@@ -69,6 +70,25 @@ Falhas do systemd após a instalação devem ser diagnosticadas separadamente.
 `./install.sh --remove-runtime` remove os componentes gerenciados do serviço
 e as pontes reconhecidas, preservando o palácio, as configurações pessoais,
 outros hooks, os clientes, o gerente e a configuração de linger.
+
+## Indicador do Cinnamon
+
+O robô na bandeja mostra o estado do serviço. Verde indica que está disponível,
+azul indica trabalho em segundo plano, amarelo sinaliza avisos ou falhas e
+vermelho indica que a última consulta ficou sem resposta. Passe o mouse para
+ler o estado ou clique para conferir sessões, fila, registros e o último backup.
+O serviço pode estar disponível enquanto há tarefas aguardando cota ou ociosidade.
+
+O indicador consulta apenas `agent-kit status` a cada 15 segundos. Não chama
+modelos nem exibe textos do palácio. Para investigar um alerta, execute
+`agent-kit doctor` ou consulte os avisos com `agent-kit inbox`.
+
+Requer o applet de status XApp e o Python do sistema com PyGObject, GTK 3 e
+XApp. Para adicionar a uma instalação existente, use `./install.sh indicator`.
+Na primeira instalação, inclua `--activate` para ligar o serviço. O ícone aparece
+no próximo login do Cinnamon ou ao executar `~/.local/bin/agent-kit-indicator`.
+Ocultá-lo mantém o serviço ativo. A opção `--remove-runtime` também remove
+os arquivos gerenciados do indicador.
 
 ## Fluxo e componentes
 

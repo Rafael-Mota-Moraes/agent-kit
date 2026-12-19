@@ -43,9 +43,16 @@ class RuntimeTests(unittest.TestCase):
         (codex / "config.toml").write_text('model = "existing"\n')
         old = {"type": "command", "command": "echo old"}
         (codex / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [old]}]}}))
-        args = (ROOT / "install.sh", "runtime", "codex", "opencode", "claude")
+        args = (ROOT / "install.sh", "runtime", "codex", "opencode", "claude", "indicator")
         self.cli(*args, data="s\n")
         self.assertIn("Nenhum arquivo alterado", self.cli(*args))
+        indicator = self.bin.with_name("agent-kit-indicator")
+        desktop = self.home / ".config/autostart/agent-kit-indicator.desktop"
+        icons = self.home / ".local/share/agent-kit/icons"
+        self.assertTrue(os.access(indicator, os.X_OK))
+        self.assertIn(f'Exec="{indicator}"', desktop.read_text())
+        self.assertEqual(len({p.read_bytes() for p in icons.glob("*.svg")}), 4)
+        self.assertIn("Arquivos a gravar: 0", self.cli(ROOT / "install.sh", "runtime"))
         cfg = tomllib.loads((codex / "config.toml").read_text())
         self.assertEqual(cfg["model"], "existing")
         self.assertEqual(cfg["mcp_servers"]["agent_kit"]["command"], str(self.bin))
@@ -106,6 +113,9 @@ class RuntimeTests(unittest.TestCase):
             proc.wait(timeout=10)
         self.cli(ROOT / "install.sh", "--remove-runtime", data="s\n")
         self.assertFalse(self.bin.exists())
+        self.assertFalse(desktop.exists())
+        self.assertFalse(indicator.exists())
+        self.assertFalse(list(icons.glob("*.svg")))
         self.assertTrue((runtime / "palace").is_dir())
         self.assertEqual(tomllib.loads((codex / "config.toml").read_text()), {"model": "existing"})
         self.assertEqual(
