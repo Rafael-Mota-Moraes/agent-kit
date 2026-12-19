@@ -2,6 +2,37 @@
 
 Uma fonte em Markdown para as instruções e skills que uso em diferentes assistentes. As integrações com CLIs, modelos, assinaturas e ambiente gráfico ficam separadas. A [skill gerente](skills/gerente/SKILL.md) funciona até numa conversa sem acesso ao terminal, dentro das capacidades dessa conversa.
 
+## Instalação interativa
+
+No clone do repositório, execute como usuário comum. O instalador usa Python 3.11 ou mais recente e Git.
+
+~~~sh
+./install.sh
+~~~
+
+Use **↑ e ↓** para navegar, **Espaço** para marcar ou desmarcar e **Enter** para revisar os arquivos. **A** alterna entre todos e nenhum. **Esc** ou **Q** sai do menu. Em terminais simples, digite os números separados por espaços e confirme a seleção com uma linha vazia.
+
+Na prévia, **S** confirma, **V** volta à lista e **Enter** cancela. O instalador mostra quais arquivos serão criados ou atualizados e avisa sobre comandos ausentes. Ele cuida das personalizações do kit. Programas de terceiros, serviços, autenticação e pesos dos modelos ficam por conta do ambiente.
+
+~~~sh
+./install.sh --list
+./install.sh --dry-run
+./install.sh --dry-run codex opencode herdr
+~~~
+
+| Opção | Efeito |
+| --- | --- |
+| `portable` | Copia o kit neutro para `~/.local/share/agent-kit/portable/` |
+| `codex` e `opencode` | Instala as skills e integra as instruções ao `AGENTS.md` de cada cliente selecionado. O OpenCode inclui Jev e o atalho `opencode2` |
+| `herdr` | Instala o gerente completo no Codex, quatro perfis e o lançador. Ao combinar com `codex`, mantém só a versão completa da skill |
+| `zsh` e `appearance` | Permite escolher separadamente a função de shell do Herdr e as preferências visuais |
+| `memory` | Aplica idioma e limites de consolidação do AI Memory, sem ativar a coleta |
+| `tray` | Adiciona o cartão do OpenCode ao painel Cinnamon do AI Usage Bar 1.48.1 em `~/.local/bin/`. Também aceita os [fontes via USAGEBAR_SRC](INTEGRATIONS.md#ai-usage-bar) |
+| `providers` | Desativa Z.ai, OpenRouter e Anthropic no AI Usage Bar |
+| `qwen` e `local` | Instala a CLI local e configura o provedor do OpenCode de forma independente, preservando o modelo principal |
+
+O instalador ignora arquivos idênticos e guarda cópias dos que serão atualizados em `~/.local/state/agent-kit/backups/`, com a estrutura relativa à pasta pessoal. Para recuperar um arquivo, compare a cópia com a versão em uso e restaure o conteúdo desejado. Desmarcar uma opção preserva o componente instalado. As alterações em instruções e no Zsh usam blocos delimitados. Os ajustes JSON e TOML preservam as demais chaves. Links simbólicos e caminhos fora da pasta pessoal interrompem a preparação para revisão.
+
 ## Usar em outro ambiente
 
 Leia [INSTRUCTIONS.md](INSTRUCTIONS.md) e a pasta da skill desejada. Para gerar o material a partir de um clone do repositório, use Python 3.11 ou mais recente e Git.
@@ -53,4 +84,4 @@ python3 -B -m unittest discover -s adapters/herdr/gerente/tests
 git diff --check
 ~~~
 
-A primeira suíte cobre catálogo, pacotes, links e preservação do destino. A segunda usa PyYAML, Git local e simuladores dos clientes em Linux. Não exige inferência.
+A primeira suíte cobre catálogo, pacotes, links, instalação em diretórios temporários, cancelamento e recuperação de falhas. A segunda usa PyYAML, Git local e simuladores dos clientes em Linux. Não exige inferência.

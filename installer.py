@@ -1,0 +1,194 @@
+"""Instala as personalizações selecionadas no diretório pessoal."""
+
+import argparse
+from dataclasses import dataclass
+from hashlib import sha256
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from install_files import Plan, append_block, json_settings, preferences
+import kit
+import menu
+
+
+@dataclass(frozen=True)
+class Item:
+    key: str
+    label: str
+    detail: str
+    commands: tuple[str, ...] = ()
+
+
+ITEMS = (
+    Item("portable", "Kit portátil", "Instruções e skills em ~/.local/share/agent-kit/portable para usar em qualquer cliente."),
+    Item("codex", "Codex · instruções e skills", "Adiciona as regras ao AGENTS.md e instala o gerente no Codex.", ("codex",)),
+    Item("opencode", "OpenCode · instruções e skills", "Inclui as orientações para Jev, as skills e o atalho opencode2.", ("opencode",)),
+    Item("local", "OpenCode · provedor Qwen local", "Configura providers.local em 127.0.0.1:18080. Mantém o modelo principal atual.", ("opencode",)),
+    Item("herdr", "Herdr · gerente com delegação", "Instala no Codex a versão completa, quatro perfis e herdr-delegate. Não abre agentes.", ("hc", "codex", "opencode", "curl", "zsh")),
+    Item("zsh", "Herdr · integração com Zsh", "Acrescenta a função codex ao .zshenv para terminais do Herdr.", ("hc", "codex", "zsh")),
+    Item("appearance", "Herdr · aparência", "Aplica o tema escuro e ajustes de som, fonte e espaçamento do terminal.", ("herdr-app",)),
+    Item("memory", "AI Memory · preferências", "Aplica idioma inglês e limites de consolidação. Não ativa serviço, coleta ou hooks.", ("ai-memory",)),
+    Item("tray", "AI Usage Bar · painel do OpenCode", "Adiciona o cartão ao painel Cinnamon 1.48.1. Requer o painel local ou USAGEBAR_SRC.", ("ai-usagebar", "opencode")),
+    Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai, OpenRouter e Anthropic nas preferências pessoais.", ("ai-usagebar",)),
+    Item("qwen", "Qwen · comando local", "Instala o comando qwen e exemplos do OpenCode, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
+)
+KEYS = {item.key for item in ITEMS}
+
+
+def tray(plan, bindir, temp):
+    extension = kit.ROOT / "extensions/usagebar-opencode"
+    source = os.getenv("USAGEBAR_SRC")
+    base = Path(source) / "linux-mint" if source else bindir
+    launcher = base / "ai-usagebar-tray"
+    model = base / "tray_model.py"
+    if not launcher.is_file() or not model.is_file():
+        raise ValueError("Falta o painel Cinnamon. Defina USAGEBAR_SRC com os fontes do AI Usage Bar 1.48.1 ou desmarque tray.")
+    target = temp / launcher.name
+    shutil.copyfile(launcher, target)
+    patched = "3420bafc169565b2a375b34e0e92ef9846abfb17f922a545da3cf3aa2b482108"
+    if sha256(target.read_bytes()).hexdigest() != patched:
+        subprocess.run(["git", "apply", extension / "tray.patch"], cwd=temp, check=True)
+    if (sha256(target.read_bytes()).hexdigest() != patched or
+            sha256(model.read_bytes()).hexdigest() != "aecbd919fa05149ee3eb9b9c3e63cf7d40cea61fe603742bd29a164ba00fda72"):
+        raise ValueError("Painel diferente da versão 1.48.1. Confira USAGEBAR_SRC ou desmarque tray.")
+    plan.copy(model, bindir / model.name)
+    plan.copy(extension / "ai_usagebar_opencode.py", bindir / "ai_usagebar_opencode.py")
+    plan.add(bindir / launcher.name, target.read_bytes(), executable=True)
+
+
+def prepare(selected, home, temp):
+    plan = Plan(home)
+    adapters = kit.ROOT / "adapters"
+    bindir = home / ".local/bin"
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
+    codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
+    missing = {cmd for item in ITEMS if item.key in selected
+               for cmd in item.commands if not shutil.which(cmd)}
+    if missing:
+        plan.notes.append("Fora do PATH ou ausentes: " + ", ".join(sorted(missing)))
+    if "portable" in selected:
+        kit.build(temp / "portable", "portable")
+        plan.tree(temp / "portable", data / "agent-kit/portable")
+    if selected & {"herdr", "codex"}:
+        folder = temp / "codex"
+        full = "herdr" in selected
+        kit.build(folder, "herdr" if full else "codex")
+        if full:
+            plan.tree(folder / "profiles", codex)
+            plan.tree(folder / "bin", bindir)
+        for skill in (folder / "skills").iterdir():
+            dest = codex / "skills" / skill.name
+            if not full and (dest / "scripts/gerente").exists():
+                plan.notes.append("Gerente completo existente preservado. Marque Herdr para atualizá-lo.")
+            else:
+                plan.tree(skill, dest)
+        if "codex" in selected:
+            plan.copy(folder / "AGENTS.md", codex / "AGENTS.md", append_block)
+    if "opencode" in selected:
+        folder = temp / "opencode"
+        kit.build(folder, "opencode")
+        plan.tree(folder / "skills", config / "opencode/skills")
+        plan.copy(folder / "AGENTS.md", config / "opencode/AGENTS.md", append_block)
+        shortcut = home / ".opencode/bin/opencode2"
+        plan.copy(adapters / "opencode/opencode2", shortcut)
+        if not shortcut.with_name("opencode").is_file():
+            plan.notes.append("O atalho opencode2 espera o cliente em ~/.opencode/bin/opencode.")
+    if "herdr" in selected and not (bindir / "hc").is_file():
+        plan.notes.append("O lançador herdr-delegate requer ~/.local/bin/hc.")
+    if "zsh" in selected:
+        zdot = Path(os.environ.get("ZDOTDIR") or home)
+        plan.copy(adapters / "herdr/codex.zsh", zdot / ".zshenv", append_block)
+        if not (bindir / "herdr-delegate").exists() and "herdr" not in selected:
+            plan.notes.append("Para delegar, instale também o gerente do Herdr.")
+    if "appearance" in selected:
+        plan.copy(adapters / "herdr/settings.json", config / "herdr-app/settings.json", json_settings)
+    if "local" in selected:
+        plan.copy(adapters / "opencode/qwen-provider.json", config / "opencode/opencode.json", json_settings)
+    if "memory" in selected:
+        memory = Path(os.environ.get("AI_MEMORY_DATA_DIR") or data / "ai-memory")
+        plan.copy(adapters / "ai-memory/preferences.toml", memory / "config.toml", preferences)
+    if "providers" in selected:
+        plan.copy(kit.ROOT / "extensions/usagebar-opencode/providers.toml",
+                  config / "ai-usagebar/config.toml", preferences)
+    if "tray" in selected:
+        tray(plan, bindir, temp)
+    if "qwen" in selected:
+        folder = data / "agent-kit/qwen"
+        for name in ("qwen", "weights.py", "README.md"):
+            plan.copy(kit.ROOT / "tools/qwen" / name, folder / name)
+        for name in ("qwen-project.json", "qwen-provider.json"):
+            plan.copy(adapters / "opencode" / name, folder / name)
+        script = f'#!/bin/sh\nexec {shlex.quote(str(folder / "qwen"))} "$@"\n'
+        plan.add(bindir / "qwen", script.encode(), executable=True)
+    return plan
+
+
+def preview(plan):
+    print("\nAGENT KIT   /   Prévia\n")
+    for path, (before, _) in plan.changes.items():
+        print("  Atualizar" if before else "  Criar    ", "~/" + str(path.relative_to(plan.home)))
+    print(f"\nArquivos a gravar: {len(plan.changes)}   ·   Já em dia: {plan.unchanged}")
+    if any(before for before, _ in plan.changes.values()):
+        print("Os arquivos alterados terão backup em ~/.local/state/agent-kit/backups/.")
+    for note in plan.notes:
+        print("  !", note)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--list", action="store_true", help="listar os componentes")
+    parser.add_argument("--dry-run", action="store_true", help="apenas mostrar a prévia")
+    parser.add_argument("items", nargs="*", metavar="componente", help="nomes de --list para pular o menu")
+    args = parser.parse_args()
+    if args.list:
+        for item in ITEMS:
+            print(f"{item.key:12} {item.label}\n             {item.detail}")
+        return 0
+    selected = set(args.items)
+    if selected - KEYS:
+        parser.error("Componente desconhecido. Veja --list.")
+    while True:
+        if not args.items:
+            selected = menu.choose(ITEMS, selected)
+        if not selected:
+            print("Nenhum arquivo alterado.")
+            return 0
+        try:
+            with tempfile.TemporaryDirectory(prefix="agent-kit-") as tmp:
+                plan = prepare(selected, Path.home().resolve(), Path(tmp))
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            if args.items or args.dry_run:
+                raise
+            print(f"Não foi possível preparar a instalação. {exc}")
+            if input("Enter para rever as opções ou Q para sair > ").strip().lower() == "q":
+                return 1
+            continue
+        preview(plan)
+        if args.dry_run or not plan.changes:
+            print("Nenhum arquivo alterado.")
+            return 0
+        answer = input("\nInstalar? [s] sim  [v] voltar  [Enter] cancelar > ").strip().lower()
+        if answer == "v":
+            args.items = []
+            continue
+        if answer not in ("s", "sim"):
+            print("Instalação cancelada.")
+            return 0
+        plan.apply()
+        print(f"Instalação concluída. Arquivos gravados: {len(plan.changes)}.")
+        return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (EOFError, KeyboardInterrupt):
+        sys.exit("\nInstalação interrompida.")
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Falha na instalação. {error}")
