@@ -10,7 +10,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, Pango
-from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply
+from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech
 
 ROBOT = str(DATA / "icons/agent-kit-ready.svg")
 
@@ -66,6 +66,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         style(self, "kit-chat")
         self.history = History(DATA / "conversations")
         self.job = None
+        self.speech = None
         self.connect("destroy", self.closed)
         title = Gtk.HeaderBar(show_close_button=True)
         brand = Gtk.Box(spacing=9)
@@ -141,6 +142,7 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.new()
 
     def closed(self, *_):
+        self.stop_speech()
         if self.job:
             self.job.cancel()
             self.job = None
@@ -208,6 +210,7 @@ class ChatWindow(Gtk.ApplicationWindow):
                 self.idle("Não foi possível excluir a conversa.")
 
     def draw_messages(self, pending=None):
+        self.stop_speech()
         for child in self.messages.get_children():
             child.destroy()
         if not self.turns and not pending:
@@ -247,10 +250,63 @@ class ChatWindow(Gtk.ApplicationWindow):
         if user:
             row.pack_end(body, False, True, 0)
         else:
-            row.pack_start(body, True, True, 0)
+            answer = column()
+            answer.add(body)
+            listen = style(Gtk.Button(), "quiet")
+            listen.set_halign(Gtk.Align.START)
+            self.speech_icon(listen, False)
+            listen.connect("clicked", self.toggle_speech, text)
+            answer.add(listen)
+            row.pack_start(answer, True, True, 0)
         self.messages.add(row)
 
+    @staticmethod
+    def speech_icon(control, playing):
+        title = "Parar leitura" if playing else "Ouvir resposta"
+        control.set_image(icon("media-playback-stop" if playing else "audio-volume-high"))
+        control.set_always_show_image(True)
+        control.set_tooltip_text(title)
+        control.get_accessible().set_name(title)
+
+    def stop_speech(self):
+        if self.speech:
+            self.speech.cancel()
+            self.speech = None
+            self.speech_icon(self.speaker, False)
+            self.speaker = None
+
+    def toggle_speech(self, control, text):
+        if self.speech:
+            same = self.speaker is control
+            self.stop_speech()
+            if same:
+                return
+        self.speech = playback = Speech()
+        self.speaker = control
+        self.speech_icon(control, True)
+
+        def play():
+            warning = ""
+            try:
+                playback.play(text)
+            except ChatError as error:
+                warning = str(error)
+            GLib.idle_add(self.speech_done, playback, warning)
+
+        # Ao fechar a janela, aguarde o cancelamento da fala no serviço local.
+        Thread(target=play).start()
+
+    def speech_done(self, playback, warning):
+        if playback is not self.speech:
+            return
+        self.stop_speech()
+        if warning:
+            self.notice.set_text(warning)
+            self.status.show()
+
     def bottom(self):
+        if not self.feed.get_realized():
+            return
         adj = self.feed.get_vadjustment()
         adj.set_value(adj.get_upper() - adj.get_page_size())
 

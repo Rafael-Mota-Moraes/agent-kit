@@ -1,5 +1,6 @@
 """Conversas pessoais. O histórico local é independente dos episódios do Kit."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -112,6 +113,48 @@ def codex_path():
     if not binary:
         raise ChatError("Codex não encontrado. Confira a instalação do Codex CLI.")
     return binary, path
+
+
+class Speech:
+    """Uma conexão local por leitura permite parar só a voz desta janela."""
+
+    _lock = threading.Lock()
+
+    def __init__(self):
+        self.finished = threading.Event()
+
+    def cancel(self):
+        self.finished.set()
+
+    def play(self, text):
+        try:
+            import speechd
+        except ImportError:
+            raise ChatError("Leitura indisponível. Verifique o pacote python3-speechd.") from None
+
+        with self._lock:
+            if self.finished.is_set():
+                return
+            try:
+                with closing(speechd.SSIPClient("agent-kit-chat", address="unix_socket")) as client:
+                    client.set_output_module("espeak-ng")
+                    client.set_language("pt-BR")
+                    client.set_data_mode(speechd.DataMode.TEXT)
+                    if self.finished.is_set():
+                        return
+                    client.speak(
+                        text, callback=lambda event: self.finished.set(),
+                        event_types=(speechd.CallbackType.END, speechd.CallbackType.CANCEL),
+                    )
+                    # Nunca envie comandos ao serviço dentro do callback do Speech Dispatcher.
+                    completed = self.finished.wait(max(30, len(text) / 3))
+                    client.cancel()
+                    if not completed:
+                        raise ChatError("A leitura demorou demais. Tente novamente.")
+            except (OSError, speechd.SSIPError, speechd.SSIPResponseError, speechd.SpawnError):
+                raise ChatError(
+                    "Não foi possível ler em voz alta. Confira o Speech Dispatcher e o eSpeak NG."
+                ) from None
 
 
 class Reply:

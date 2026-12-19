@@ -4,9 +4,10 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from adapters.runtime import chat
 
@@ -101,3 +102,58 @@ class ReplyTests(unittest.TestCase):
         with self.assertRaisesRegex(chat.ChatError, "demorou"):
             chat.Reply().generate("codex", "/bin", "oi")
         kill.assert_called_once_with(proc.pid, chat.signal.SIGKILL)
+
+
+class SpeechTests(unittest.TestCase):
+    def setUp(self):
+        self.driver = Mock(SSIPError=IOError, SSIPResponseError=ValueError, SpawnError=RuntimeError)
+        modules = patch.dict(sys.modules, speechd=self.driver)
+        modules.start()
+        self.addCleanup(modules.stop)
+        self.client = self.driver.SSIPClient.return_value
+        self.speech = chat.Speech()
+
+    def test_brazilian_voice_uses_plain_text_and_local_connection(self):
+        def complete(text, callback, event_types):
+            callback(self.driver.CallbackType.END)
+
+        self.client.speak.side_effect = complete
+        message = "Olá! <speak>Texto comum</speak>"
+        self.speech.play(message)
+        self.driver.SSIPClient.assert_called_once_with("agent-kit-chat", address="unix_socket")
+        self.client.set_output_module.assert_called_once_with("espeak-ng")
+        self.client.set_language.assert_called_once_with("pt-BR")
+        self.client.set_data_mode.assert_called_once_with(self.driver.DataMode.TEXT)
+        self.assertEqual(self.client.speak.call_args.args, (message,))
+        self.assertTrue(self.speech.finished.is_set())
+        self.client.close.assert_called_once()
+
+    def test_cancel_only_current_connection(self):
+        self.client.speak.side_effect = lambda *args, **kwargs: self.speech.cancel()
+        self.speech.play("Interromper")
+        self.client.cancel.assert_called_once_with()
+        self.client.close.assert_called_once()
+
+    def test_cancel_before_start(self):
+        self.speech.cancel()
+        self.speech.play("Descartar")
+        self.driver.SSIPClient.assert_not_called()
+
+    def test_timeout_cancels_unresponsive_voice(self):
+        with patch.object(self.speech.finished, "wait", return_value=False):
+            with self.assertRaisesRegex(chat.ChatError, "demorou"):
+                self.speech.play("Teste")
+        self.client.cancel.assert_called_once_with()
+        self.client.close.assert_called_once()
+
+    def test_safe_error_and_cleanup(self):
+        self.client.speak.side_effect = OSError("texto privado")
+        with self.assertRaisesRegex(chat.ChatError, "Speech Dispatcher") as error:
+            self.speech.play("texto privado")
+        self.assertNotIn("privado", str(error.exception))
+        self.client.close.assert_called_once()
+
+    def test_missing_optional_dependency(self):
+        with patch.dict(sys.modules, speechd=None):
+            with self.assertRaisesRegex(chat.ChatError, "python3-speechd"):
+                self.speech.play("sem voz")
