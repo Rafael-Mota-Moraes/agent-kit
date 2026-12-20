@@ -132,6 +132,7 @@ def main():
 
     class Indicator:
         def __init__(self):
+            self.css_version = (ICONS / "indicator.css").stat().st_mtime_ns
             self.loading = False
             self.menu = styled(Gtk.Menu(), "agent-kit")
             self.menu.set_reserve_toggle_size(False)
@@ -174,7 +175,7 @@ def main():
             GLib.timeout_add_seconds(INTERVAL, self.refresh)
 
         def open_chat(self, *options):
-            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py"),
+            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/improvements.py"),
                               *options])
 
         def usage_gone(self, *_):
@@ -233,6 +234,10 @@ def main():
             if not Path(__file__).exists():
                 app.quit()
                 return False
+            sheet = ICONS / "indicator.css"
+            if sheet.exists() and sheet.stat().st_mtime_ns != self.css_version:
+                css.load_from_path(str(sheet))
+                self.css_version = sheet.stat().st_mtime_ns
             if not self.loading:
                 self.loading = True
                 Thread(target=lambda: GLib.idle_add(self.render, snapshot()), daemon=True).start()

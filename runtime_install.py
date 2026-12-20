@@ -145,7 +145,7 @@ Terminal=false
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
     for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
-                 "desktop.py", "workshop.py", "identity.md"):
+                 "desktop.py", "workshop.py", "improvements.py", "identity.md"):
         files[data / "chat" / name] = (BASE / name).read_bytes()
     robot = (BASE / "robot.svg").read_bytes()
     faces = {
@@ -169,7 +169,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     service = config / "systemd/user/agent-kit.service"
     configs(plan, home, clients, binary, removing)
     modules = {name: BASE / name for name in ("meter.py", "codex-worker.py", "opencode-worker.py")}
-    for name in ("subscriptions", "profiles", "ledger", "benchmarks"):
+    for name in ("subscriptions", "profiles", "ledger", "benchmarks", "routing"):
         modules[name + ".py"] = kit.ROOT / f"adapters/herdr/gerente/scripts/{name}.py"
     manifest = data / "installation.json"
     plan.check(manifest)

@@ -314,3 +314,15 @@ popover.agent-actions {
 }
 .agent-actions button:hover { background: #392455; }
 .agent-actions image { color: #c7a0ff; }
+
+.kit-chat combobox button.combo, .kit-chat combobox box.linked button {
+    background: #241b34;
+    border: 1px solid #50366e;
+    color: #e7d9ff;
+}
+.kit-chat textview.diff, .kit-chat textview.diff text {
+    background: #0a0810;
+    color: #dacaf5;
+    font-family: monospace;
+    font-size: 13px;
+}

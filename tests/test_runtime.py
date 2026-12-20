@@ -51,7 +51,7 @@ class RuntimeTests(unittest.TestCase):
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
         for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
-                     "desktop.py", "workshop.py", "identity.md"):
+                     "desktop.py", "workshop.py", "improvements.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())

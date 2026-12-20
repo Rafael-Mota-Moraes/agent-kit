@@ -187,7 +187,7 @@ presentes nas respostas ou nas memórias.
 de geração não inclui histórico, memórias ou imagens do avatar. A geração
 usa a cota da conta e depende da disponibilidade do recurso. A prévia fica
 na conversa. Use **Salvar imagem** para escolher onde guardar o PNG original.
-As imagens e propostas ficam no histórico SQLite local e saem dele com a
+As imagens ficam no histórico SQLite local e saem dele com a
 conversa. O Codex pode conservar uma cópia em `$CODEX_HOME/generated_images`
 (por padrão em `~/.codex`). Excluir a conversa não remove cópias externas.
 
@@ -205,22 +205,55 @@ posteriores.
 compartilhada do Kit. Ela pode ser recuperada em conversas futuras. Não
 inclua segredos. A preferência não altera permissões nem treina o modelo.
 
-**Melhorias para revisão.** O comando `/melhorar` sem complemento pede ao
-agente que identifique uma falha. Acrescente um objetivo para direcioná-lo.
-O instalador grava a localização do repositório em `chat/source.txt`. O Kit
-envia ao Codex o objetivo e os módulos selecionados do chat, avatar, voz,
-microfone e estilo no último commit desse repositório. Não envia o perfil,
-o histórico nem edições locais pendentes como parte da proposta.
+### Melhorias no próprio chat
 
-A proposta contém substituições em arquivos permitidos e um teste de regressão.
-O Kit executa o teste novo na base e os testes do chat na cópia com a mudança.
-No Linux, requer Git, Python 3, `ps` e Bubblewrap (`bwrap`) com namespaces.
-Os testes usam uma cópia somente leitura sem rede ou acesso à pasta pessoal,
-com limites de recursos. Se o isolamento falhar, o Kit não executa os testes
-no sistema principal. Confira o resultado e clique em **Revisar alterações**
-para inspecionar o código e salvar um arquivo `.patch`. Mesmo com testes verdes,
-revise a mudança e valide a interface antes de incorporá-la. O agente não
-aplica, instala nem publica propostas automaticamente.
+Abra **Melhorias** na barra lateral de uma conversa normal ou diga “abra o
+painel de melhorias”. Escolha uma proposta pelo número para ver as alterações, os testes
+e as decisões anteriores. O painel recupera os anexos antigos sem modificar
+as conversas. O registro das propostas, inclusive pedidos e backups, permanece
+no SQLite privado mesmo se você apagar a conversa.
+
+| Objetivo | Exemplo por texto ou voz |
+|---|---|
+| Pedir uma mudança | Crie uma melhoria para reduzir o volume da leitura |
+| Examinar o código | Mostre a proposta número dois |
+| Pedir outra versão | Ajuste a proposta 2 para manter o volume anterior no modo privado |
+| Descartar | Rejeite a proposta 2 |
+| Instalar | Aplique a proposta número três |
+| Desfazer | Reverta a proposta 3 |
+
+**Solicitar ajustes** abre um rascunho para você completar. A revisão recebe
+outro número e exige nova aprovação. **Aprovar e aplicar** e **Reverter** pedem
+confirmação. Por texto ou voz, repita a frase indicada pelo chat em até dois
+minutos, por exemplo “Confirmo aplicar a proposta três”. A confirmação vale
+para aquela operação e aquela versão, na mesma conversa. Outra mensagem ou
+a troca de conversa cancela o pedido. Se o reconhecimento errar, use **Revisar**
+para conferir a transcrição antes de enviar. Revise o teste e o código antes
+de aprovar. O código instalado executará com as permissões do seu usuário.
+
+**Preparação.** Use `/melhorar` para pedir a identificação de uma falha ou
+acrescente um objetivo. O gerente verifica o login ChatGPT, a cota do Codex
+e as vagas de delegação. O trabalho usa uma vaga Codex por vez, exige pelo
+menos 10% de folga nas janelas medidas e não recorre à API paga. O Codex CLI
+recebe o objetivo e os módulos instalados de chat, avatar, voz, microfone e
+estilo. Para ajustes, recebe também o pedido anterior e o patch. A geração
+não inclui o perfil nem outras conversas. O Kit confere os arquivos contra
+o manifesto e a pasta de origem registrada em `chat/source.txt`.
+
+**Instalação.** O Kit aceita apenas alterações nos módulos permitidos e um
+teste de regressão. O teste deve falhar na base e passar com a mudança.
+O Bubblewrap executa a suíte do chat em cópia somente leitura, sem rede
+nem acesso à pasta pessoal. Requer Linux, Python 3, `ps` e `bwrap` com
+namespaces. A versão aprovada é gravada no repositório, com um teste por
+número, sem commit ou push. A instalação atualiza só os arquivos afetados
+e o manifesto. A conversa volta na nova janela. O indicador recarrega o
+estilo na atualização seguinte.
+
+Se um teste, a instalação ou a inicialização falhar, o Kit restaura o backup.
+Após interrupção forçada, abra o chat pelo indicador para concluir a
+recuperação. Edições divergentes são preservadas. Quando duas propostas
+mudam o mesmo arquivo, reverta primeiro a mais recente. Use **Solicitar
+ajustes** para atualizar propostas incompatíveis com a versão instalada.
 
 ### Falar pelo microfone
 

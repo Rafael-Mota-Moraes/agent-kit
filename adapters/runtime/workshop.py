@@ -1,6 +1,7 @@
-"""Cria propostas revisáveis sobre o último commit. Nunca instala código proposto."""
+"""Cria propostas revisáveis sobre a versão instalada. Nunca instala código proposto."""
 
 from difflib import unified_diff
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ MODULES = ("chat.py", "chat_window.py", "avatar.py", "vtuber.py", "microphone.py
            "openai_voice.py", "indicator.css")
 TARGETS = tuple("adapters/runtime/" + name for name in MODULES)
 SUPPORT = ("adapters/runtime/identity.md", "adapters/runtime/workshop.py", "adapters/runtime/desktop.py",
+           "adapters/runtime/improvements.py",
            "tests/test_chat.py", "tests/test_microphone.py", "tests/test_vtuber.py",
            "tests/test_openai_voice.py", "tests/test_desktop.py")
 NEW_TEST = "tests/test_proposal.py"
@@ -40,15 +42,16 @@ def snapshot():
     location = Path(__file__).with_name("source.txt")
     repo = Path(location.read_text().strip()) if location.exists() else Path(__file__).resolve().parents[2]
 
-    def git(*args):
-        return subprocess.check_output(
-            ["/usr/bin/git", "-C", repo, *args], timeout=8, stderr=subprocess.DEVNULL,
-            env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null"},
-        ).decode()
-
-    rev = git("rev-parse", "--verify", "HEAD").strip()
-    files = {name: git("show", rev + ":" + name) for name in TARGETS + SUPPORT}
-    if sum(map(len, files.values())) > 350000:
+    if location.exists():
+        if __package__:
+            from . import improvements
+        else:
+            import improvements
+        files = improvements.sources(repo, location.parent.parent)
+    else:
+        files = {name: (repo / name).read_text() for name in TARGETS + SUPPORT}
+    rev = sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    if sum(len(files[name]) for name in TARGETS) > 350000:
         raise WorkshopError("O código excedeu o limite da revisão automática.")
     return rev, files
 
@@ -161,7 +164,7 @@ def improve(job, binary, path, goal):
     try:
         rev, files = snapshot()
     except (OSError, ValueError, subprocess.SubprocessError):
-        raise WorkshopError("Não encontrei o código versionado do Kit. Reinstale a partir do repositório.") from None
+        raise WorkshopError("Não encontrei o código instalado do Kit. Reinstale a partir do repositório.") from None
     raw = job.generate(binary, path, instructions(goal, files), schema=SCHEMA)
     try:
         proposal = json.loads(raw)
@@ -170,6 +173,7 @@ def improve(job, binary, path, goal):
     except (KeyError, AttributeError, ValueError, TypeError):
         raise WorkshopError("O Codex não retornou uma proposta válida.") from None
     try:
+        job.progress("Executando o teste de regressão e a suíte isolada…")
         baseline, _ = check(job, {**files, NEW_TEST: changed[NEW_TEST]}, "test_proposal.py")
         passed, count = check(job, {**files, **changed}, "test_*.py")
     except (OSError, subprocess.SubprocessError):

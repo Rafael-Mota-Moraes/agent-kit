@@ -1,5 +1,6 @@
 """Escolha de frente, esforço e modelo para uma tarefa já autorizada."""
 
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,19 @@ CODEX = {
     "standard": ("gerente-sol", "gpt-6.2-sol", "medium"),
     "complex": ("gerente-astra", "gpt-6.3-astra", "high"),
 }
+
+
+def chat_busy():
+    from ledger import BASE
+    path = BASE / "chat-codex.lock"
+    if not path.exists():
+        return False
+    with path.open("r") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
 
 
 def decide(run, job, state, *, codex_reserved=False):
@@ -31,6 +45,7 @@ def decide(run, job, state, *, codex_reserved=False):
     active = any(not j.get("result") and j["attempts"][-1].get("engine") == "codex"
                  for j in run["jobs"].values())
     eligible = (run.get("allow_codex") and not active and not codex_reserved and available >= 10
+                and (job.get("chat") or not chat_busy())
                 and not job.get("test") and not job.get("isolate"))
     if engine == "codex":
         profiles.require(eligible, "Codex indisponível, sem autorização, já ativo ou em reserva.")

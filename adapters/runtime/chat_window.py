@@ -1,7 +1,13 @@
 #!/usr/bin/python3
 """Janela de conversa do indicador do Cinnamon."""
 
+from contextlib import closing
+from pathlib import Path
+import socket
 import sqlite3
+import subprocess
+import improvements as upgrades
+import workshop
 import sys
 from threading import Thread
 from time import monotonic
@@ -17,7 +23,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 from avatar import Meter
 from microphone import MicrophoneError, Recording
 from vtuber import VTuber
-from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech, action
+from chat import ChatError, DATA, History, LIMIT, PrivateRequested, Reply, Speech, action, request
 
 ROBOT = str(DATA / "icons/agent-kit-ready.svg")
 
@@ -78,6 +84,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.connect("key-press-event", self.shortcut)
         self.connect("window-state-event", self.window_state)
         self.voice = voice.Settings(DATA / "voice.json")
+        self.installing = False
+        self.connect("delete-event", lambda *_: self.installing)
         self.connect("destroy", self.closed)
         title = Gtk.HeaderBar(show_close_button=True)
         brand = Gtk.Box(spacing=9)
@@ -95,6 +103,8 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.navigation.add(button("list-add", "Nova conversa", self.new, "primary", True))
         self.navigation.add(button("changes-prevent", "Conversa privada",
                                    lambda: self.new(True), "secondary", True))
+        self.panel = button("applications-engineering", "Melhorias", self.improvements, "secondary", True)
+        self.navigation.add(self.panel)
         side.add(self.navigation)
         side.add(label("Recentes", "section"))
         self.listing = column(3)
@@ -229,6 +239,8 @@ class ChatWindow(Gtk.ApplicationWindow):
     def open_session(self, session, private=False):
         if self.recording:
             self.discard_voice()
+        self.approval = None
+        self.panel.set_visible(not private)
         self.session, self.private = session, private
         self.update_voice()
         self.turns = [] if private else self.history.turns(session)
@@ -261,7 +273,7 @@ class ChatWindow(Gtk.ApplicationWindow):
 
     def forget(self):
         dialog = Gtk.MessageDialog(transient_for=self, modal=True, text="Excluir do histórico?")
-        dialog.format_secondary_text("A conversa sairá desta lista. As memórias do Agent Kit serão mantidas.")
+        dialog.format_secondary_text("A conversa sairá desta lista. As propostas e as memórias do Kit serão mantidas.")
         dialog.add_button("Cancelar", Gtk.ResponseType.CANCEL)
         dialog.add_button("Excluir", Gtk.ResponseType.OK)
         response = dialog.run()
@@ -391,6 +403,170 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.status.show()
         finally:
             dialog.destroy()
+
+    def improvements(self, selected=None):
+        if self.private or self.job or self.recording:
+            return
+        self.stop_speech()
+        self.approval = None
+        items = upgrades.proposals(self.history.db)
+        dialog = style(Gtk.Dialog(title="Melhorias", transient_for=self, modal=True,
+                                  default_width=830, default_height=620, destroy_with_parent=True), "kit-chat")
+        box = dialog.get_content_area()
+        box.set_border_width(20)
+        box.set_spacing(12)
+        top = Gtk.Box(spacing=12)
+        heading = label("Melhorias", "greeting")
+        top.pack_start(heading, True, True, 0)
+        top.add(button("list-add", "Nova proposta", lambda: dialog.response(1), "secondary", True))
+        top.add(button("window-close", "Fechar", lambda: dialog.response(-1), "quiet"))
+        box.add(top)
+        if items:
+            chooser = Gtk.ComboBoxText()
+            for item in items:
+                title = " ".join(item.goal.removeprefix("/melhorar").split())[:58]
+                chooser.append(str(item.number), f"#{item.number}  ·  {item.state}  ·  {title}")
+            box.add(chooser)
+            report = label("", "intro")
+            report.set_line_wrap(True)
+            report.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            report.set_max_width_chars(84)
+            report.set_lines(3)
+            report.set_ellipsize(Pango.EllipsizeMode.END)
+            box.add(report)
+            view = Gtk.TextView(editable=False, monospace=True, left_margin=12, top_margin=12)
+            style(view, "diff")
+            buf = view.get_buffer()
+            for mark, color in (("+", "#acf2ca"), ("-", "#ffafb9"), ("@", "#c39fff")):
+                buf.create_tag(mark, foreground=color)
+            pane = Gtk.ScrolledWindow()
+            pane.add(view)
+            box.pack_start(pane, True, True, 0)
+            row = Gtk.Box(spacing=8)
+            box.add(row)
+            controls = {}
+            for code, symbol, title in (
+                (2, "document-save", "Salvar .patch"), (3, "edit-delete", "Rejeitar"),
+                (4, "document-edit", "Solicitar ajustes"), (5, "edit-undo", "Reverter"),
+                (6, "emblem-ok", "Aprovar e aplicar"),
+            ):
+                control = button(symbol, title, lambda n=code: dialog.response(n),
+                                 "primary" if code == 6 else "secondary", True)
+                row.add(control)
+                controls[code] = control
+
+            try:
+                _, files = workshop.snapshot()
+            except (OSError, ValueError, TypeError, upgrades.Error):
+                files = None
+
+            def display(combo):
+                item = items[combo.get_active()]
+                warning = ""
+                if item.state == upgrades.PENDING:
+                    if files is None:
+                        warning = "Código local divergente ou indisponível. Verifique a instalação."
+                    else:
+                        try:
+                            upgrades.decode_patch(files, item.patch, item.number)
+                        except (upgrades.Error, ValueError):
+                            warning = "A versão mudou. Solicite ajustes antes de aplicar."
+                controls[6].set_sensitive(not warning)
+                summary = item.report.replace("Nenhuma alteração aplicada.", "").strip()
+                report.set_text((warning + "\n" if warning else "") + summary)
+                parent = f" · Revisão de #{item.parent}" if item.parent else ""
+                lines = [f"#{item.number} · {item.state}{parent} · {item.fingerprint[:12]}",
+                         *upgrades.events(self.history.db, item.number), "", "Alterações", ""]
+                buf.set_text("\n".join(lines) + "\n")
+                for line in item.patch.decode(errors="replace").splitlines(True):
+                    if line[0] in "+-@":
+                        buf.insert_with_tags_by_name(buf.get_end_iter(), line, line[0])
+                    else:
+                        buf.insert(buf.get_end_iter(), line)
+                buf.insert(buf.get_end_iter(), f"\nPedido original\n{item.goal}\n\n{item.report}")
+                view.scroll_to_iter(buf.get_start_iter(), 0, True, 0, 0)
+                for code in (3, 4, 6):
+                    controls[code].set_visible(item.state == upgrades.PENDING)
+                controls[5].set_visible(item.state == upgrades.APPLIED)
+
+            chooser.connect("changed", display)
+        else:
+            box.add(label("Suas propostas e decisões vão aparecer aqui.", "intro"))
+        dialog.show_all()
+        if items:
+            chooser.set_active_id(str(selected or items[0].number))
+        result = dialog.run()
+        item = items[chooser.get_active()] if items else None
+        dialog.destroy()
+        if result == 1:
+            self.buffer.set_text("/melhorar " + self.text())
+            self.buffer.place_cursor(self.buffer.get_end_iter())
+            self.editor.grab_focus()
+        elif result == 2:
+            self.save_file("patch", item.patch)
+        elif result in (3, 4, 5, 6):
+            verb = {3: "rejeitar", 4: "ajustar", 5: "reverter", 6: "aplicar"}[result]
+            if result == 4:
+                if self.text():
+                    self.idle("Envie ou limpe o rascunho antes de solicitar ajustes.")
+                    return
+                self.buffer.set_text(f"Ajuste a proposta {item.number}: ")
+                self.buffer.place_cursor(self.buffer.get_end_iter())
+                self.editor.grab_focus()
+                return
+            if self.text():
+                self.idle("Envie ou limpe o rascunho antes de alterar a proposta.")
+                return
+            title = {3: "Rejeitar", 5: "Reverter", 6: "Aprovar e aplicar"}[result]
+            confirm = style(Gtk.MessageDialog(transient_for=self, modal=True,
+                            text=f"{title} a proposta #{item.number}?"), "kit-chat")
+            confirm.format_secondary_text(
+                f"Versão {item.fingerprint[:12]}" + (" · O histórico será mantido." if result == 3 else
+                "\nO Kit vai modificar o repositório, instalar o código e reiniciar o chat. "
+                "O código instalado terá as permissões do chat."))
+            confirm.add_button("Cancelar", Gtk.ResponseType.CANCEL)
+            style(confirm.add_button(title, Gtk.ResponseType.OK), "primary")
+            confirm.set_default_response(Gtk.ResponseType.CANCEL)
+            accepted = confirm.run() == Gtk.ResponseType.OK
+            confirm.destroy()
+            if accepted:
+                self.approval = (verb, item.number, item.fingerprint), monotonic()
+                self.buffer.set_text(f"{verb} proposta {item.number}" if result == 3 else
+                                     f"Confirmo {verb} a proposta {item.number}")
+                self.submit()
+
+    def update_progress(self, job, text):
+        if self.job is job:
+            self.notice.set_text(text)
+
+    def manage(self, job, operation, approval):
+        verb, number, detail = operation
+        with closing(sqlite3.connect(DATA / "conversations/history.sqlite")) as db:
+            item = upgrades.get(db, number)
+            if verb == "ajustar":
+                job.parent = number
+                return job.improve(upgrades.revision(item, detail))
+            if verb == "rejeitar":
+                upgrades.reject(db, item)
+                return f"Proposta #{number} rejeitada. Histórico preservado."
+            root = Path((DATA / "chat/source.txt").read_text().strip())
+            if not root.is_absolute() or root.resolve() != root:
+                raise upgrades.Error("Repositório do Kit indisponível.")
+            files = [str(root / name) for name in (*workshop.TARGETS, upgrades.test_name(number))]
+            try:
+                request(self.session, event="start")
+                status = request(self.session, "claim", files=files, text=f"Instalar melhoria #{number}")
+                if not isinstance(status, dict) or not status.get("Files"):
+                    raise ChatError("Reserva recusada.")
+            except ChatError:
+                raise upgrades.Error("Não consegui reservar os arquivos. Confira o serviço e as tarefas ativas.")
+            try:
+                return upgrades.deploy(db, root, DATA, item, verb, approval, job, job.restart)
+            finally:
+                try:
+                    request(self.session, "release")
+                except ChatError:
+                    pass
 
     def review_patch(self, data):
         dialog = Gtk.Dialog(title="Revisar proposta", transient_for=self, modal=True,
@@ -703,14 +879,55 @@ class ChatWindow(Gtk.ApplicationWindow):
         if len(question) > LIMIT:
             self.idle("Divida a mensagem em partes de até 32 mil caracteres.")
             return
-        command = desktop.parse(question)
+        confirmed = upgrades.confirmation(question)
+        operation = confirmed or upgrades.parse(question)
+        command = None if operation else desktop.parse(question)
         mode = action(question)
-        if self.private and (command or mode != "chat"):
+        if self.private and (command or operation or mode != "chat"):
             self.idle("As ações do agente estão disponíveis em conversas normais.")
             return
         if (command and not command[1].strip()) or question.casefold() in ("/google", "/abrir", "/fechar"):
             self.idle("Complete o comando antes de enviar.")
             return
+        pending, self.approval = self.approval, None
+        approval = None
+        if pending and not confirmed and question.lower().rstrip(".!") in ("não", "cancelar", "cancele"):
+            self.buffer.set_text("")
+            self.idle("Operação cancelada. Nenhuma alteração aplicada.")
+            return
+        if pending and not confirmed and question.lower().startswith("confirm"):
+            self.idle("Confirmação não reconhecida. Nada foi aplicado. Peça a operação novamente ou use Melhorias.")
+            return
+        if operation:
+            verb, number, detail = operation
+            try:
+                item = upgrades.get(self.history.db, number) if number is not None else None
+                if verb in ("listar", "ver"):
+                    self.buffer.set_text("")
+                    self.improvements(number)
+                    return
+                if verb in ("aplicar", "reverter"):
+                    item.require(upgrades.PENDING if verb == "aplicar" else upgrades.APPLIED)
+                    if not confirmed:
+                        self.buffer.set_text("")
+                        self.job = job = Reply()
+                        reference = f"número {number}" if verb == "reverter" else str(number)
+                        self.finish(job, question, (
+                            f"Proposta #{number} · {item.fingerprint[:12]}\n{item.report}\n\n"
+                            "Revise o código em Melhorias. Esta operação modifica o repositório e "
+                            "reinicia o chat com as permissões do seu usuário. Para prosseguir, diga ou escreva "
+                            f"“Confirmo {verb} a proposta {reference}” em até dois minutos."), "")
+                        self.approval = (verb, number, item.fingerprint), monotonic()
+                        return
+                    if not pending or monotonic() - pending[1] > 120:
+                        raise upgrades.Error("Peça a operação novamente antes de confirmar.")
+                    approval = pending[0]
+                if verb == "ajustar" and not detail:
+                    raise upgrades.Error("Complete a mensagem com o ajuste que deseja.")
+            except upgrades.Error as error:
+                self.idle(str(error))
+                return
+        self.installing = bool(approval)
         self.navigation.set_sensitive(False)
         self.listing.set_sensitive(False)
         self.delete.set_sensitive(False)
@@ -719,29 +936,41 @@ class ChatWindow(Gtk.ApplicationWindow):
         self.actions.hide()
         self.mic.hide()
         self.send.hide()
-        self.stop.show()
+        self.stop.set_visible(not self.installing)
         self.notice.set_text("Consultando o sistema…" if command else {
             "foto": "Gerando imagem…", "melhorar": "Preparando e testando uma proposta…",
-            "aprender": "Guardando preferência…",
+            "aprender": "Guardando preferência…", "propostas": "Conferindo a proposta…",
         }.get(mode, "Pensando…"))
         self.status.show()
         self.spinner.show()
         self.spinner.start()
         self.draw_messages(question)
         self.job = job = Reply()
+        job.progress = lambda text: GLib.idle_add(self.update_progress, job, text)
+        job.restart = Restart()
         self.update_avatar()
         args = self.session, list(self.turns), question, self.private
 
         def work():
             try:
-                answer, notice = job.run(*args)
+                if operation:
+                    answer, notice = self.manage(job, operation, approval), ""
+                else:
+                    answer, notice = job.run(*args)
+            except upgrades.Error as error:
+                job.restart.abort()
+                job.restart = None
+                answer, notice = f"Proposta #{number} · {error}", ""
+            except (sqlite3.Error, subprocess.SubprocessError, OSError, ValueError, KeyError, TypeError):
+                job.restart.abort()
+                job.restart = None
+                answer, notice = "", ("Falha ao processar a melhoria. Confira o painel." if operation else
+                                      "Falha na comunicação com o Codex. Tente novamente.")
             except PrivateRequested as error:
                 GLib.idle_add(self.switch_private, job, question, str(error))
                 return
             except ChatError as error:
                 answer, notice = "", str(error)
-            except (OSError, ValueError, KeyError, TypeError):
-                answer, notice = "", "Falha na comunicação com o Codex. Tente novamente."
             GLib.idle_add(self.finish, job, question, answer, notice)
 
         self.pending = question
@@ -758,7 +987,7 @@ class ChatWindow(Gtk.ApplicationWindow):
             self.idle(notice, unread=True)
 
     def cancel(self):
-        if self.job:
+        if self.job and not self.installing:
             self.job.cancel()
             self.finish(self.job, self.pending, "", "Envio interrompido.")
 
@@ -766,23 +995,59 @@ class ChatWindow(Gtk.ApplicationWindow):
         if job is not self.job:
             return
         self.pending = None
+        self.installing = False
         if answer:
             if job.attachment:
                 self.attachments[len(self.turns)] = job.attachment
             self.turns.append((question, answer))
             if not self.private:
                 try:
-                    self.history.append(self.session, question, answer, job.attachment)
+                    answer = self.history.append(self.session, question, answer, job.attachment, job.parent)
+                    self.turns[-1] = (question, answer)
                     self.refresh_history()
-                except sqlite3.Error:
+                except (sqlite3.Error, upgrades.Error):
                     notice = "Não foi possível salvar esta resposta no histórico."
         else:
             self.buffer.set_text(question)
+        restart = getattr(job, "restart", None)
+        if restart and restart.channel:
+            app = self.get_application()
+            app.handover = restart.channel, self.session
+            self.destroy()
+            app.quit()
+            return
         self.draw_messages()
         self.idle(notice, unread=True)
-        if (answer and not self.private and self.vtuber.overlay
+        if (answer and not (job.attachment and job.attachment[0] == "patch")
+                and not upgrades.parse(question) and not upgrades.confirmation(question)
+                and not self.private and self.vtuber.overlay
                 and self.vtuber.profile.automatic and not self.voice.needs_setup()):
             self.toggle_speech(self.last_listen, answer)
+
+
+class Restart:
+    """Só entrega a conversa à nova janela quando ela concluir a inicialização."""
+
+    def __init__(self):
+        self.channel = self.child = None
+
+    def __call__(self):
+        self.channel, peer = socket.socketpair()
+        with peer:
+            self.child = subprocess.Popen(
+                ["/usr/bin/python3", "-B", DATA / "chat/chat_window.py", "--handover", str(peer.fileno())],
+                pass_fds=(peer.fileno(),), start_new_session=True,
+            )
+        self.channel.settimeout(15)
+        if self.channel.recv(1) != b"1":
+            raise upgrades.Error("A nova janela não iniciou.")
+
+    def abort(self):
+        if self.channel:
+            self.channel.close()
+            if self.child and self.child.poll() is None:
+                self.child.kill()
+                self.child.wait()
 
 
 def activate(app):
@@ -811,15 +1076,39 @@ def main():
     app.add_main_option("vtuber", 0, GLib.OptionFlags.NONE, GLib.OptionArg.NONE,
                         "Configurar o avatar flutuante", None)
 
+    replacement = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--handover":
+        with socket.socket(fileno=int(sys.argv[2])) as channel:
+            channel.settimeout(30)
+            replacement = ChatWindow(None)
+            replacement.hide()
+            channel.sendall(b"1")
+            session = channel.recv(256).decode()
+            if not session:
+                return 1
+        del sys.argv[1:]
+        replacement.open_session(session)
+
     def launch(application, command):
-        window = activate(application)
+        nonlocal replacement
+        if replacement:
+            window, replacement = replacement, None
+            window.set_application(application)
+            window.present()
+        else:
+            window = activate(application)
         if window and command.get_options_dict().contains("vtuber"):
             GLib.idle_add(window.vtuber.configure)
         return 0
 
     app.connect("activate", activate)
     app.connect("command-line", launch)
-    return app.run(sys.argv)
+    status = app.run(sys.argv)
+    if hasattr(app, "handover"):
+        channel, session = app.handover
+        with channel:
+            channel.sendall(session.encode())
+    return status
 
 
 if __name__ == "__main__":
