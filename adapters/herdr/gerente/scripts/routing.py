@@ -30,7 +30,7 @@ def chat_busy():
     return False
 
 
-def decide(run, job, state, *, codex_reserved=False):
+def decide(run, job, state, *, codex_reserved=0):
     engine = job["engine"]
     if job.get("urgent"):
         profiles.require(engine == "codex" and job["complexity"] == "complex"
@@ -42,13 +42,14 @@ def decide(run, job, state, *, codex_reserved=False):
     if engine == "opencode":
         return engine
     available = subscriptions.headroom(state)
-    active = any(not j.get("result") and j["attempts"][-1].get("engine") == "codex"
+    active = sum(not j.get("result") and j["attempts"][-1].get("engine") == "codex"
                  for j in run["jobs"].values())
-    eligible = (run.get("allow_codex") and not active and not codex_reserved and available >= 10
+    eligible = (run.get("allow_codex") and active < (run.get("codex_limit") or float("inf"))
+                and active + codex_reserved < available // 10
                 and (job.get("chat") or not chat_busy())
                 and not job.get("test") and not job.get("isolate"))
     if engine == "codex":
-        profiles.require(eligible, "Codex indisponível, sem autorização, já ativo ou em reserva.")
+        profiles.require(eligible, "Codex indisponível, sem autorização, sem vaga ou em reserva.")
         return engine
     if not eligible:
         return "opencode"

@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -32,6 +33,44 @@ def nonnegative(raw):
     return n
 
 
+def positive(raw):
+    if int(raw) < 1:
+        raise argparse.ArgumentTypeError("Use um teto positivo.")
+    return int(raw)
+
+
+def resources():
+    try:
+        cpus = len(os.sched_getaffinity(0))
+        load = os.getloadavg()[0]
+        available = next(int(line.split()[1]) for line in Path("/proc/meminfo").read_text().splitlines()
+                         if line.startswith("MemAvailable:")) // 1024
+        return cpus, load, available
+    except (AttributeError, OSError, ValueError, StopIteration):
+        return None
+
+
+def capacity(run, others):
+    def count(item):
+        return sum(not j.get("result") for j in item["jobs"].values())
+    local = count(run)
+    total = local + sum(map(count, others))
+    sample = resources()
+    if sample is None:
+        free = 1 - total
+    else:
+        cpus, load, mib = sample
+        # Reserve espaço para o coordenador e limite também rajadas antes de a carga subir.
+        free = min(max(1, cpus - 1) - total, max(1, cpus - 1) - math.floor(load),
+                   (mib - 2048) // 1024 - total)
+    recent = list(run["jobs"].values())[-4:]
+    if sum(bool(j.get("rework")) or j.get("result") == "rejected" for j in recent) >= 2:
+        free = min(free, 1 - local)
+    if run.get("limit"):
+        free = min(free, run["limit"] - local)
+    return dict(free=max(0, free), active=local, global_active=total, resources=sample)
+
+
 def cli():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -52,8 +91,12 @@ def cli():
     start.add_argument("--allow-codex", action="store_true")
     start.add_argument("--cohort")
     start.add_argument("--solo-seconds", type=nonnegative)
-    start.add_argument("--limit", type=int, choices=(1, 2, 3), default=2)
-    add = commands.add_parser("delegate")
+    start.add_argument("--limit", type=positive)
+    start.add_argument("--codex-limit", type=positive)
+    start.add_argument("--auto-fill", action="store_true")
+    commands.add_parser("dispatch")
+    commands.add_parser("dequeue").add_argument("name")
+    add = argparse.ArgumentParser(add_help=False)
     add.add_argument("name")
     add.add_argument("role", choices=ROLES)
     add.add_argument("task")
@@ -68,6 +111,10 @@ def cli():
     add.add_argument("--complexity", choices=tuple(routing.CODEX), default="standard")
     add.add_argument("--urgent", action="store_true")
     add.add_argument("--estimate", type=nonnegative, help="Segundos previstos para fazer essa parte sozinho")
+    commands.add_parser("delegate", parents=[add])
+    queue = commands.add_parser("enqueue", parents=[add])
+    queue.add_argument("--after", action="append", default=[])
+    queue.add_argument("--shared", action="store_true")
     status = commands.add_parser("status")
     status.add_argument("--recover", action="store_true")
     for name in ("close", "patch", "integrate", "cleanup", "rework", "conflict"):
@@ -273,12 +320,80 @@ def launch(run, path, job, model):
     return attempt
 
 
-def delegate(run, path, args):
+def direct(args):
+    return (args.engine == "auto" and not args.model and not args.urgent and args.estimate is not None
+            and args.estimate < 65 and args.role not in READONLY)
+
+
+def enqueue(run, path, args):
+    valid(args.name)
+    require(not direct(args), "Faça diretamente a edição curta antes de cadastrar dependentes.")
+    queue = run.setdefault("queue", {})
+    known = run["jobs"].keys() | queue.keys()
+    require(args.name not in known, "Nome já reservado.")
+    require(args.task.strip() and args.accept.strip(), "Informe objetivo e aceite.")
+    check_files(args.role, args.file, Path(run["root"]))
+    require(not (args.shared and args.isolate), "Escolha apenas um modo de edição.")
+    require(not args.isolate or args.file, "Isole apenas edições.")
+    require(not args.review or args.review in known, "Alvo de revisão desconhecido.")
+    require(set(args.after) <= known, "Cadastre as dependências primeiro.")
+    queue[args.name] = vars(args)
+    save(path, run)
+    emit({"queued": args.name, "after": args.after})
+
+
+def owns_files(job):
+    return not job.get("result") or (job.get("result") == "accepted" and job.get("base")
+                                    and not job.get("integrated"))
+
+
+def waiting(run, task):
+    for name in task["after"]:
+        dep = run["jobs"].get(name, {})
+        if dep.get("result") != "accepted":
+            return f"{name} aguarda aceite"
+        if dep.get("base") and not dep.get("integrated"):
+            return f"{name} aguarda integração"
+    if task["review"]:
+        target = run["jobs"].get(task["review"], {})
+        if target.get("result") != "accepted" or target.get("cleaned"):
+            return "Revisão aguarda alvo aceito e disponível"
+    if any(set(task["file"]) & set(j["files"]) for j in run["jobs"].values()
+           if owns_files(j)):
+        return "Arquivo reservado"
+    return None
+
+
+def dispatch(run, path):
+    require(not run.get("stage"), "Retome stage work antes de despachar a fila.")
+    queue = run.get("queue", {})
+    started, blocked = [], {}
+    slots = capacity(run, neighbors(run))["free"]
+    for name, task in list(queue.items()):
+        reason = waiting(run, task)
+        if reason or len(started) >= slots:
+            blocked[name] = reason or "Sem vaga"
+            continue
+        try:
+            result = delegate(run, path, argparse.Namespace(**task), queued=True)
+        except ValueError as error:
+            if name in run["jobs"]:
+                raise  # O terminal pode ter iniciado. Preserve a reserva.
+            blocked[name] = str(error)
+            continue
+        if result.get("decision") == "direct":
+            blocked[name] = result["reason"]
+        else:
+            started.append(result)
+    return {"started": started, "blocked": blocked, "pending": list(queue)}
+
+
+def delegate(run, path, args, *, queued=False):
     valid(args.name)
     jobs = run["jobs"]
     require(args.name not in jobs, "Nome já usado nesta entrega.")
     active = [j for j in jobs.values() if not j.get("result")]
-    require(len(active) < run["limit"], "Limite de paralelismo atingido.")
+    require(queued or args.name not in run.get("queue", {}), "Nome já na fila.")
     require(args.task.strip() and args.accept.strip(), "Informe objetivo e aceite.")
     require(
         not args.test
@@ -316,9 +431,10 @@ def delegate(run, path, args):
             not set(args.file).intersection(work.changes(root)),
             "O arquivo já tem alterações locais. Reserve-o ao gerente ou use outra base.",
         )
-    if any(set(args.file) & set(j["files"]) for j in active):
-        run["conflicts"] += 1
-        save(path, run)
+    if any(set(args.file) & set(j["files"]) for j in jobs.values() if owns_files(j)):
+        if not queued:
+            run["conflicts"] += 1
+            save(path, run)
         raise ValueError("Outro trabalho aberto já é responsável por esse arquivo.")
     job = {
         "name": args.name,
@@ -346,21 +462,19 @@ def delegate(run, path, args):
     if args.model is not None:
         require(re.fullmatch(r"(?:opencode-go|opencode)/[a-z0-9][a-z0-9._-]{0,95}", args.model),
                 "Identificador de modelo inválido.")
-    if (args.engine == "auto" and not args.model and not args.urgent and args.estimate is not None
-            and args.estimate < 65 and args.role not in READONLY):
-        emit({"decision": "direct", "reason": "A estimativa é menor que o tempo típico até editar."})
-        return
+    if direct(args):
+        return {"decision": "direct", "reason": "A estimativa é menor que o tempo típico até editar."}
     others = list(neighbors(run))
     reserved = [j for other in others for j in other["jobs"].values() if not j.get("result")]
-    require(len(reserved) + len(active) < 3, "Três auxiliares reservados entre as entregas abertas.")
+    require(capacity(run, others)["free"], "Sem vaga por recursos ou teto da entrega.")
     for other in others:
         if other["root"] == run["root"]:
             require(not any(set(j["files"]) & set(args.file) for j in other["jobs"].values()
-                            if not j.get("result")), "Arquivo reservado em outra entrega.")
+                            if owns_files(j)), "Arquivo reservado em outra entrega.")
     require(not any(n["kind"] in ("budget", "unexpected_cost", "rate") for n in pauses(run)),
             "Delegações suspensas por alerta de consumo. Confira status e quota.")
     state = subscriptions.read()
-    engine = routing.decide(run, job, state, codex_reserved=any(
+    engine = routing.decide(run, job, state, codex_reserved=sum(
         j["attempts"][-1].get("engine") == "codex" for j in reserved
     ))
     model = ("codex/" + routing.CODEX[args.complexity][1]
@@ -377,11 +491,23 @@ def delegate(run, path, args):
         raise ValueError(
             "Sem modelo elegível do Go ou gratuito. Confira status e assuma a parte viável."
         )
-    if args.isolate:
+    if (queued and engine == "opencode" and args.file and not args.shared
+            and (root / ".git").exists() and not work.changes(root)):
+        job["isolate"] = True
+    if job["isolate"]:
         work.isolate(job, root, path.parent / "trees" / args.name)
+    if queued:
+        del run["queue"][args.name]
     jobs[args.name] = job
-    attempt = launch(run, path, job, model)
-    emit({**attempt, "alerts": ledger.alerts(run), "subscriptions": state})
+    try:
+        attempt = launch(run, path, job, model)
+    except Exception:
+        if not job["attempts"]:
+            del jobs[args.name]
+            if queued:
+                run["queue"][args.name] = vars(args)
+        raise
+    return {**attempt, "alerts": ledger.alerts(run), "subscriptions": state, "cwd": job["cwd"]}
 
 
 def can_retry(job):
@@ -438,6 +564,10 @@ def status(run, path, recover):
             "cooldowns": experience.cooldowns([run, *neighbors(run)]),
             "other_alerts": [n for other in neighbors(run) for n in ledger.alerts(other) if n["paused"]],
             "limit": run["limit"],
+            "codex_limit": run.get("codex_limit"),
+            "capacity": capacity(run, neighbors(run)),
+            "auto_fill": run.get("auto_fill", False),
+            "queue": {n: q["after"] for n, q in run.get("queue", {}).items()},
             "jobs": [
                 {
                     "name": j["name"],
@@ -598,6 +728,9 @@ def main():
                 "baseline": ledger.codex_count(),
                 "start": stamp(),
                 "limit": args.limit,
+                "codex_limit": args.codex_limit,
+                "auto_fill": args.auto_fill,
+                "queue": {},
                 "jobs": {},
                 "conflicts": 0,
                 "rework": 0,
@@ -605,6 +738,8 @@ def main():
             save(path, run)
             save(pointer, str(path))
             emit({"delivery": args.name, "limit": args.limit, "folder": str(folder),
+                  "capacity": capacity(run, neighbors(run)), "codex_limit": args.codex_limit,
+                  "auto_fill": args.auto_fill,
                   "subscriptions": run["subscriptions_start"]})
             return
         path = Path(load(pointer))
@@ -612,13 +747,24 @@ def main():
         run.setdefault("key", key)
         require(run["root"] == root and run["parent"] == parent, "Terminal ou pasta divergente.")
         if args.command == "delegate":
-            delegate(run, path, args)
+            emit(delegate(run, path, args))
+        elif args.command == "enqueue":
+            enqueue(run, path, args)
+        elif args.command == "dispatch":
+            emit(dispatch(run, path))
+        elif args.command == "dequeue":
+            require(args.name in run.get("queue", {}), "Nome ausente da fila.")
+            require(not any(args.name in q["after"] for q in run["queue"].values()),
+                    "Remova primeiro as tarefas dependentes.")
+            del run["queue"][args.name]
+            save(path, run)
         elif args.command == "status":
             status(run, path, args.recover)
         elif args.command == "stage":
             routing.checkpoint(run, None if args.phase == "work" else args.phase)
             save(path, run)
         elif args.command == "finish":
+            require(not run.get("queue") or args.outcome != "delivered", "Há tarefas na fila.")
             require(
                 all(j.get("result") for j in run["jobs"].values()),
                 "Há agentes pendentes de aceite.",
@@ -651,3 +797,6 @@ def main():
             emit(summary)
         else:
             job_action(run, path, args)
+            if (args.command in ("close", "integrate") and run.get("auto_fill")
+                    and run.get("queue") and not run.get("stage")):
+                emit(dispatch(run, path))

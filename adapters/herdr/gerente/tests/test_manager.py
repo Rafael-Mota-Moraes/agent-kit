@@ -352,7 +352,7 @@ elif a[1]=="ls":''')
         self.assertFalse((self.dir / "request").exists())
 
     def test_parallel_review_and_conflict(self):
-        self.start()
+        self.cli("begin", "demo", "--limit", "2")
         self.launch()
         self.assertIn("$(echo teste)", json.loads((self.dir / "request").read_text())[-1])
         self.launch("overlap", ok=False)
@@ -379,6 +379,75 @@ elif a[1]=="ls":''')
         self.assertEqual(history["deliveries"][0]["rework"], 1)
         self.assertEqual(history["deliveries"][0]["missing_usage"], 2)
         self.assertFalse(list((self.dir / "state").rglob("run.json")))
+
+    def test_queue_capacity_and_dependencies(self):
+        import control
+        from unittest.mock import patch
+        run = dict(jobs={}, queue={}, key="fake", limit=None)
+        for i in range(43):
+            run["queue"][str(i)] = dict(file=[], after=[], review=None, name=str(i))
+        def launch(current, path, args, queued):
+            del current["queue"][args.name]
+            current["jobs"][args.name] = {"files": []}
+            return {"name": args.name}
+        with patch.object(control, "resources", return_value=(16, 2, 24000)), \
+             patch.object(control, "neighbors", return_value=[]), \
+             patch.object(control, "delegate", side_effect=launch):
+            seen = []
+            while run["queue"]:
+                batch = control.dispatch(run, None)["started"]
+                self.assertEqual(len(batch), min(13, 43-len(seen)))
+                for item in batch:
+                    seen.append(item["name"])
+                    run["jobs"][item["name"]]["result"] = "accepted"
+            self.assertEqual(seen, list(map(str, range(43))))
+            self.assertEqual(control.capacity(run, [{"jobs":{"busy":{}, "b":{}, "c":{}}}])["free"], 12)
+        for sample in [(8, 12, 16000), (8, 0, 2060)]:
+            with patch.object(control, "resources", return_value=sample):
+                self.assertEqual(control.capacity(run, [])["free"], 0)
+        task = dict(after=["0"], review=None, file=[])
+        job = run["jobs"]["0"]
+        job.update(base="hash")
+        self.assertTrue(control.waiting(run, task))
+        job.update(integrated="digest")
+        self.assertIsNone(control.waiting(run, task))
+        job.update(result="rejected")
+        self.assertTrue(control.waiting(run, task))
+
+    def test_queue_auto_fill(self):
+        self.fake_codex()
+        self.cli("begin", "q", "--allow-codex", "--limit", "4", "--codex-limit", "2", "--auto-fill")
+        def enqueue(name, *extra, ok=True):
+            return self.cli("enqueue", name, "reviewer", "r", "--accept", "ok",
+                            "--engine", "codex", *extra, ok=ok)
+        enqueue("bad", "--after", "missing", ok=False)
+        enqueue("one")
+        enqueue("two", "--after", "one")
+        enqueue("three")
+        enqueue("four")
+        self.cli("dequeue", "one", ok=False)
+        self.assertEqual(len(json.loads(self.cli("status"))["jobs"]), 0)
+        result = json.loads(self.cli("dispatch"))
+        self.assertEqual([j["name"] for j in result["started"]], ["one", "three"])
+        self.assertEqual(result["pending"], ["two", "four"])
+        result = json.loads(self.cli("close", "one", "accepted"))
+        self.assertEqual([j["name"] for j in result["started"]], ["two"])
+        self.cli("dequeue", "four")
+        self.assertEqual(json.loads(self.cli("status"))["queue"], {})
+
+    def test_queue_isolation(self):
+        self.git("init", "-q")
+        self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-m", "base")
+        self.start()
+        for name in ("a", "b"):
+            self.cli("enqueue", name, "developer", "edit", "--file", "src/a.py", "--accept", "ok")
+        result = json.loads(self.cli("dispatch"))
+        self.assertEqual(result["pending"], ["b"])
+        self.assertNotEqual(Path(result["started"][0]["cwd"]), self.repo)
+        self.cli("close", "a", "accepted")
+        self.assertEqual(json.loads(self.cli("dispatch"))["pending"], ["b"])
+        self.cli("finish", "--outcome", "delivered", ok=False)
 
     def test_worktree(self):
         self.git("init", "-q")
@@ -893,6 +962,7 @@ print(json.dumps(data))
         self.launch("first", "--engine", "codex")
         self.env["HC_TERMINAL_ID"] = "other"
         self.cli("begin", "beta", "--allow-codex")
+        self.env["PCT"] = "89"
         self.launch("duplicate", "--engine", "opencode", ok=False)
         args = ("delegate", "second", "reviewer", "r", "--engine", "codex", "--accept", "ok")
         self.cli(*args, ok=False)
