@@ -43,7 +43,7 @@ class RuntimeTests(unittest.TestCase):
         (codex / "config.toml").write_text('model = "existing"\n')
         old = {"type": "command", "command": "echo old"}
         (codex / "hooks.json").write_text(json.dumps({"hooks": {"Stop": [{"hooks": [old]}]}}))
-        args = (ROOT / "install.sh", "runtime", "codex", "opencode", "claude", "indicator")
+        args = (ROOT / "install.sh", "runtime", "codex", "claude", "indicator")
         self.cli(*args, data="s\n")
         self.assertIn("Nenhum arquivo alterado", self.cli(*args))
         indicator = self.bin.with_name("agent-kit-indicator")
@@ -62,11 +62,6 @@ class RuntimeTests(unittest.TestCase):
         cfg = tomllib.loads((codex / "config.toml").read_text())
         self.assertEqual(cfg["model"], "existing")
         self.assertEqual(cfg["mcp_servers"]["agent_kit"]["command"], str(self.bin))
-        oc = json.loads((self.home / ".config/opencode/opencode.json").read_text())
-        self.assertIn("agent_kit", oc["mcp"]["servers"])
-        self.assertIn(
-            "agent-kit", (self.home / ".config/opencode/plugins/agent-kit.ts").read_text()
-        )
         proc = subprocess.Popen([self.bin, "serve"], env=self.env, cwd=self.home)
         try:
             runtime = self.home / ".local/share/agent-kit/runtime"
@@ -88,11 +83,11 @@ class RuntimeTests(unittest.TestCase):
 
             hook("codex", "UserPromptSubmit", "Projeto Auriverde usa Delphi.")
             hook("codex", "Stop", "Combinado.")
-            occtx = json.loads(
-                hook("opencode", "UserPromptSubmit", "Qual a linguagem do Auriverde?")
-            )["context"]
-            self.assertIn("Delphi", occtx)
-            session = occtx.split("sessão ")[1].split(" ")[0]
+            context = json.loads(
+                hook("claude", "UserPromptSubmit", "Qual a linguagem do Auriverde?")
+            )["hookSpecificOutput"]["additionalContext"]
+            self.assertIn("Delphi", context)
+            session = context.split("sessão ")[1].split(" ")[0]
 
             def mcp(name, **kwargs):
                 request = {
@@ -105,10 +100,10 @@ class RuntimeTests(unittest.TestCase):
 
             self.assertFalse(mcp("search", text="Delphi")["result"]["isError"])
             self.assertIn("error", mcp("forget"))
-            hook("opencode", "UserPromptSubmit", "modo privado")
+            hook("claude", "UserPromptSubmit", "modo privado")
             self.assertTrue(mcp("remember", text="não salve")["result"]["isError"])
-            hook("opencode", "Stop", "NUNCA_PERSISTIR")
-            hook("opencode", "UserPromptSubmit", "modo isolado")
+            hook("claude", "Stop", "NUNCA_PERSISTIR")
+            hook("claude", "UserPromptSubmit", "modo isolado")
             self.assertTrue(mcp("search", text="Delphi")["result"]["isError"])
             self.assertNotIn(
                 "NUNCA_PERSISTIR", "".join(p.read_text() for p in runtime.rglob("*.json*"))

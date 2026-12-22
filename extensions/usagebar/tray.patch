@@ -1,13 +1,12 @@
 --- a/ai-usagebar-tray
 +++ b/ai-usagebar-tray
-@@ -16,5 +16,5 @@
+@@ -16,4 +16,5 @@
  from datetime import datetime
  
--from ai_usagebar_opencode import CARD_ID, local_card, with_local_card, share_usage
-+from ai_usagebar_opencode import CARD_ID, local_card, with_local_card, share_usage, dashboard_position
++from ai_usagebar_kit import share_usage, dashboard_position
  from tray_model import metric_display, metric_usage_label, is_not_connected, connection_help, metric_pace, meter_color, report_sections, summary_lines, icon_label, icon_tooltip, tr, installed_binary, dashboard_entries
  
-@@ -235,16 +235,11 @@
+@@ -234,16 +235,11 @@
          self.tray_app = tray_app
          self.set_default_size(440, 560)
 -        self.set_position(Gtk.WindowPosition.CENTER)
@@ -29,7 +28,7 @@
 +        self.connect("key-press-event", self.on_key_press)
  
          # Style provider
-@@ -303,30 +298,26 @@
+@@ -302,30 +298,26 @@
  
      def on_close(self, widget, event):
 +        self.saved_position = self.get_position()
@@ -79,21 +78,27 @@
 +        self.move(*dashboard_position(area, width, height, self.saved_position))
  
      def render_data(self, data):
-@@ -539,5 +530,5 @@
+@@ -537,5 +529,5 @@
              self.status_icon = Gtk.StatusIcon.new_from_icon_name(ICON_NAME)
              self.status_icon.set_tooltip_text(tr("AI Usage Bar — open dashboard", "AI Usage Bar — abrir painel"))
 -            self.status_icon.connect("activate", lambda icon: self.toggle_window(near_pointer=True))
 +            self.status_icon.connect("activate", lambda icon: self.toggle_window())
              self.status_icon.connect("popup-menu", self.on_popup_menu)
              self.status_icon.set_visible(True)
-@@ -603,5 +594,5 @@
+@@ -548,4 +540,5 @@
+             self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
+         self.build_menu()
++        self.publish_usage = share_usage(self) if self.xapp_icon else None
+ 
+         # Initial fetch
+@@ -600,5 +593,5 @@
      def on_xapp_activate(self, icon, button, activate_time):
          if button == Gdk.BUTTON_PRIMARY:
 -            self.toggle_window(near_pointer=True, activate_time=activate_time)
 +            self.toggle_window(activate_time=activate_time)
  
      def on_popup_menu(self, icon, button, activate_time):
-@@ -621,16 +612,14 @@
+@@ -618,16 +611,14 @@
              self.indicator.set_label(label, "100%")
  
 -    def toggle_window(self, near_pointer=False, activate_time=Gdk.CURRENT_TIME):
@@ -118,7 +123,7 @@
 +            self.window.show_all()
          native = self.window.get_window()
          if activate_time == Gdk.CURRENT_TIME and GdkX11 and native:
-@@ -640,20 +629,4 @@
+@@ -637,20 +628,4 @@
                  pass
          self.window.present_with_time(activate_time)
 -
@@ -139,3 +144,10 @@
 -        self.window.move(x, max(top, y))
  
      def launch_tui(self):
+@@ -695,4 +670,6 @@
+         if self.indicator or self.status_icon or self.xapp_icon:
+             self.update_menu_summary(data)
++        if self.publish_usage:
++            self.publish_usage(data)
+         self.refreshing = False
+         self.window.refresh_btn.set_sensitive(True)

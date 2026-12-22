@@ -143,7 +143,7 @@ agent-kit remember TIPO TEXTO | search TEXTO | read ID | related ID | focus TAG.
 agent-kit handoff TEXTO | research ASSUNTO | propose TEXTO | queue | quota
 agent-kit claim TAREFA ARQUIVO... | release | mute PROJETO | unmute PROJETO
 agent-kit forget ID [CONFIRMAÇÃO] | promote ID TIPO ID
-agent-kit request < pedido.json | mcp | hook codex|claude|opencode | team ...
+agent-kit request < pedido.json | mcp | hook codex|claude | team ...
 Use AGENT_KIT_SESSION para selecionar uma sessão na CLI.`
 
 func execute(a []string) error {

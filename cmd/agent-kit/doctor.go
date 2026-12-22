@@ -13,7 +13,7 @@ import (
 // Diagnostics deliberately report only availability, never configuration bodies.
 func doctor() error {
 	result := map[string]any{}
-	for _, bin := range []string{"git", "go", "gcc", "codex", "opencode", "claude", "ai-memory", "hc", "notify-send"} {
+	for _, bin := range []string{"git", "go", "gcc", "codex", "claude", "ai-memory", "hc", "notify-send"} {
 		_, err := exec.LookPath(bin)
 		result[bin] = err == nil
 	}
@@ -48,11 +48,9 @@ func doctor() error {
 		codex = filepath.Join(home, ".codex")
 	}
 	for name, check := range map[string][2]string{
-		"codex_mcp":        {filepath.Join(codex, "config.toml"), "[mcp_servers.agent_kit]"},
-		"codex_capture":    {filepath.Join(codex, "hooks.json"), "hook codex"},
-		"opencode_mcp":     {filepath.Join(cfg, "opencode/opencode.json"), "agent_kit"},
-		"opencode_capture": {filepath.Join(cfg, "opencode/plugins/agent-kit.ts"), "agent-kit"},
-		"claude_capture":   {filepath.Join(home, ".claude/settings.json"), "hook claude"},
+		"codex_mcp":      {filepath.Join(codex, "config.toml"), "[mcp_servers.agent_kit]"},
+		"codex_capture":  {filepath.Join(codex, "hooks.json"), "hook codex"},
+		"claude_capture": {filepath.Join(home, ".claude/settings.json"), "hook claude"},
 	} {
 		b, err := os.ReadFile(check[0])
 		result[name] = err == nil && strings.Contains(string(b), check[1])

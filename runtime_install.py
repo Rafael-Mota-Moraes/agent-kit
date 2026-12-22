@@ -31,9 +31,7 @@ def block(old, body, start=BEGIN, end=END):
 
 
 def configs(plan, home, clients, binary, removing=False):
-    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
-    oc = config / "opencode"
     cmd = str(binary)
     identity = "" if removing else (BASE / "identity.md").read_text()
 
@@ -75,22 +73,6 @@ def configs(plan, home, clients, binary, removing=False):
         tomllib.loads(result)
         return result
 
-    def opencode(text):
-        if removing and SERVER not in text:
-            return text
-        settings = json.loads(text or "{}")
-        servers = settings.setdefault("mcp", {}).setdefault("servers", {})
-        server = {"type": "local", "command": [cmd, "mcp"]}
-        if removing:
-            if servers.get(SERVER) == server:
-                del servers[SERVER]
-        else:
-            if servers.setdefault(SERVER, server) != server:
-                raise ValueError("Servidor agent_kit do OpenCode existente preservado.")
-        if settings == json.loads(text or "{}"):
-            return text
-        return json.dumps(settings, ensure_ascii=False, indent=2) + "\n"
-
     if "codex" in clients:
         edit(
             codex / "AGENTS.md",
@@ -98,21 +80,6 @@ def configs(plan, home, clients, binary, removing=False):
         )
         edit(codex / "hooks.json", lambda old: hooks(old, "codex"))
         edit(codex / "config.toml", mcp)
-    if "opencode" in clients:
-        edit(
-            oc / "AGENTS.md", lambda old: block(old, identity) if identity or BEGIN in old else old
-        )
-        edit(oc / "opencode.json", opencode)
-        plugin = oc / "plugins/agent-kit.ts"
-        body = (BASE / "opencode.ts").read_text().replace("__KIT__", json.dumps(cmd))
-        plan.check(plugin)
-        if removing:
-            if plugin.is_file() and plugin.read_text() == body:
-                plan.remove(plugin)
-        elif plugin.exists() and 'id: "agent-kit"' not in plugin.read_text():
-            raise ValueError("Plugin OpenCode existente preservado.")
-        else:
-            plan.add(plugin, body.encode())
     if "claude" in clients:
         folder = home / ".claude"
         edit(
@@ -168,7 +135,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     binary = home / ".local/bin/agent-kit"
     service = config / "systemd/user/agent-kit.service"
     configs(plan, home, clients, binary, removing)
-    modules = {name: BASE / name for name in ("meter.py", "codex-worker.py", "opencode-worker.py")}
+    modules = {name: BASE / name for name in ("meter.py", "codex-worker.py")}
     for name in ("subscriptions", "profiles", "ledger", "benchmarks", "routing"):
         modules[name + ".py"] = kit.ROOT / f"adapters/herdr/gerente/scripts/{name}.py"
     manifest = data / "installation.json"
@@ -215,7 +182,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
         plan.add(
             data / "bridge" / key,
             src.read_bytes(),
-            executable=key in {"meter.py", "codex-worker.py", "opencode-worker.py"},
+            executable=key in {"meter.py", "codex-worker.py"},
         )
     root = Path(os.getenv("AGENT_KIT_HOME") or data / "runtime")
     settings = root / "config.json"
@@ -250,14 +217,14 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     prefs["Sources"] = list(prefs["Sources"])
     for item in sources:
         kind, sep, folder = item.partition("=")
-        exists = Path(folder).is_file() if kind == "opencode" else Path(folder).is_dir()
+        exists = Path(folder).is_dir()
         if (
             not sep
-            or kind not in {"project", "ai-memory", "library", "experience", "history", "opencode"}
+            or kind not in {"project", "ai-memory", "library", "experience", "history"}
             or not exists
         ):
             raise ValueError(
-                "Use --source project=/caminho ou library, experience, history, opencode, ai-memory."
+                "Use --source project=/caminho ou library, experience, history, ai-memory."
             )
         path = Path(folder).absolute()
         plan.check(path)
@@ -265,12 +232,11 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
             path == home
             or path == root
             or path.is_relative_to(root)
-            or (kind == "opencode" and path.name != "opencode.db")
         ):
             raise ValueError("Escolha uma fonte específica fora do palácio.")
         entry = {"Kind": kind, "Path": str(path)}
         if not any(s.get("Kind") == kind and s.get("Path") == str(path) for s in prefs["Sources"]):
-            if kind in ("history", "ai-memory", "opencode"):
+            if kind in ("history", "ai-memory"):
                 entry["Before"] = int(time.time())
             prefs["Sources"].append(entry)
         plan.notes.append(f"Fonte {kind} autorizada em {path}")
@@ -293,7 +259,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     extra = list(
         dict.fromkeys(
             str(Path(p).parent.resolve())
-            for key in ("node", "codex", "opencode")
+            for key in ("node", "codex")
             if (p := shutil.which(key))
             and Path(p).is_absolute()
             and Path(p).parent.resolve().is_relative_to(home)
@@ -301,7 +267,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
         )
     )
     search = ":".join(
-        ["%h/.local/bin", "%h/.opencode/bin", *extra, "/usr/local/bin", "/usr/bin", "/bin"]
+        ["%h/.local/bin", *extra, "/usr/local/bin", "/usr/bin", "/bin"]
     )
     unit = f"""[Unit]
 Description=Agent Kit local
@@ -335,7 +301,6 @@ WantedBy=default.target
 
 def discover(home):
     """Enumerate candidates for the explicit --personal preview, without reading transcripts."""
-    config = Path(os.getenv("XDG_CONFIG_HOME") or home / ".config")
     data = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
     state = Path(os.getenv("XDG_STATE_HOME") or home / ".local/state")
     codex = Path(os.getenv("CODEX_HOME") or home / ".codex")
@@ -344,7 +309,6 @@ def discover(home):
     if "cinnamon" in os.getenv("XDG_CURRENT_DESKTOP", "").lower():
         clients.add("indicator")
     for name, path in (
-        ("opencode", config / "opencode"),
         ("codex", codex),
         ("claude", home / ".claude"),
     ):
@@ -357,7 +321,6 @@ def discover(home):
         ("experience", state / "gerente/experiencias"),
         ("history", codex / "sessions"),
         ("history", home / ".claude/projects"),
-        ("opencode", data / "opencode/opencode.db"),
     ]
     return clients, [
         f"{kind}={path}" for kind, path in candidates if path.exists() and path.resolve() == path

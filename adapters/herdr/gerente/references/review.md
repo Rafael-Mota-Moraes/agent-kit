@@ -30,9 +30,9 @@ Leia o patch completo e use no argumento `digest` o SHA-256 exibido. Só importe
 
 Escolha em `begin --cohort TIPO` um grupo estável de tarefas comparáveis. Use também para entregas individuais. Se houver uma estimativa prévia para toda a entrega, informe `--solo-seconds N`. Ao mudar de etapa, execute `stage integration`, `stage validation` ou `stage work`. Os tempos são cumulativos e já integram a duração total. Registre com `--fixes N` quantas correções do trabalho recebido o gerente realizou. Deixe ausente uma medida desconhecida.
 
-Em `metrics`, o campo `benchmarks` compara a mediana de cada estratégia com a individual após cinco entregas medidas e concluídas de cada lado no mesmo grupo. As estratégias são `solo`, `codex`, `opencode` e `mixed`. Um ganho estimado contra `solo_seconds` é apenas uma hipótese. Não duplique tarefas para formar amostra. Confira também retrabalho, tempo de integração e testes.
+Em `metrics`, o campo `benchmarks` compara a mediana de cada estratégia com a individual após cinco entregas medidas e concluídas de cada lado no mesmo grupo. As estratégias são `solo` e `codex`. Um ganho estimado contra `solo_seconds` é apenas uma hipótese. Não duplique tarefas para formar amostra. Confira também retrabalho, tempo de integração e testes.
 
-Execute `"$G" finish --outcome delivered`, `partial` ou `cancelled` após encerrar todos os trabalhos. Consulte `"$G" metrics` para comparar resultados. O tempo da entrega é de parede. A duração por agente inclui espera até o aceite ou término. A taxa de aceite considera tentativas, inclusive repetições. Bloqueios contam tentativas observadas bloqueadas. Tokens do Codex são a diferença dos últimos contadores disponíveis na conversa principal. O Codex auxiliar registra perfil, tempo e resultado. As leituras de cota no início e fim incluem o uso simultâneo da conta. No OpenCode o identificador exclusivo do perfil relaciona a sessão aos totais de entrada, saída, raciocínio e cache. Valores ausentes aparecem como `null`. Os contadores são diagnósticos locais e podem atrasar. Compare tarefas de complexidade semelhante, considerando retrabalho, falhas e tempo total.
+Execute `"$G" finish --outcome delivered`, `partial` ou `cancelled` após encerrar todos os trabalhos. Consulte `"$G" metrics` para comparar resultados. O tempo da entrega é de parede. A duração por agente inclui espera até o aceite ou término. A taxa de aceite considera tentativas, inclusive repetições. Bloqueios contam tentativas observadas bloqueadas. Tokens do Codex são a diferença dos últimos contadores disponíveis na conversa principal. O Codex auxiliar registra perfil, tempo e resultado. As leituras de cota no início e fim incluem o uso simultâneo da conta. Valores ausentes aparecem como `null`. Os contadores são diagnósticos locais e podem atrasar. Compare tarefas de complexidade semelhante, considerando retrabalho, falhas e tempo total.
 
 ## Aprendizado por entrega
 
@@ -43,16 +43,4 @@ aplica. Ao revisar uma mudança de estado, siga a execução até o fim do ciclo
 a ação seguinte com as novas permissões. Não inclua comandos, conversas, chaves ou
 dados pessoais no histórico de experiências.
 
-Em `metrics.by_agent`, `first_edit_seconds` mede do lançamento até a primeira
-ferramenta de escrita concluída com sucesso. O início tem precisão de segundos.
-Uma edição registrada não comprova que o arquivo ficou correto. O campo
-`response_seconds` mede até a última resposta final do agente, inclusive
-eventuais pedidos de ajuste, enquanto `seconds` inclui a espera até o aceite
-ou o término. Para revisores, compare o tempo até o parecer e os achados
-reproduzidos. `reads` e `searches`
-contam leituras e buscas concluídas. `repeated_reads` conta repetições com o mesmo
-caminho, deslocamento e tamanho, inclusive após uma edição. Confira se houve motivo
-para reler antes de intervir. `tool_errors` inclui tentativas de comando recusadas.
-`cache_read` e `cache_write` já estão incluídos em `tokens`. Os agregados não
-registram os trechos lidos. Campo ausente ou nulo indica falta de medição ou,
-para a primeira edição, ausência de escrita confirmada.
+Em `metrics.by_agent`, `response_seconds` mede o tempo até a resposta observada no Herdr. O campo `seconds` inclui a espera até o aceite ou o término.

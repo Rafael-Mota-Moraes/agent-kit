@@ -12,18 +12,13 @@ import subprocess
 import sys
 from pathlib import Path
 
-import discovery
-import experience
 import ledger
 import routing
 import subscriptions
 import terminals
-import profiles
 import work
 from ledger import BASE, load, save, stamp
 from profiles import READONLY, ROLES, binary, check_files, output, require
-
-ENTRY = Path(__file__).resolve().with_name("gerente")
 
 
 def nonnegative(raw):
@@ -76,10 +71,7 @@ def cli():
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd in ("models", "metrics", "quota"):
         commands.add_parser(cmd)
-    catalog = commands.add_parser("catalog", help="Mostra opções disponíveis, histórico e mudanças")
-    catalog.add_argument("--details", action="store_true", help="Inclui os metadados completos por modelo")
-    commands.add_parser("billing-confirmed", help="Registra que o dono verificou saldo extra e recarga desligados")
-    commands.add_parser("billing-forget")
+    commands.add_parser("catalog", help="Mostra os perfis locais do Codex")
     stage = commands.add_parser("stage")
     stage.add_argument("phase", choices=("integration", "validation", "work"))
     finish = commands.add_parser("finish")
@@ -103,11 +95,9 @@ def cli():
     add.add_argument("--context", default="Consulte as instruções locais aplicáveis.")
     add.add_argument("--accept", required=True)
     add.add_argument("--file", action="append", default=[])
-    add.add_argument("--test")
     add.add_argument("--isolate", action="store_true")
     add.add_argument("--review", help="Trabalho cujo diretório será revisado")
-    add.add_argument("--model", help="Identificador completo entre os aprovados de models")
-    add.add_argument("--engine", choices=("auto", "codex", "opencode"), default="auto")
+    add.add_argument("--engine", choices=("auto", "codex"), default="auto")
     add.add_argument("--complexity", choices=tuple(routing.CODEX), default="standard")
     add.add_argument("--urgent", action="store_true")
     add.add_argument("--estimate", type=nonnegative, help="Segundos previstos para fazer essa parte sozinho")
@@ -115,8 +105,7 @@ def cli():
     queue = commands.add_parser("enqueue", parents=[add])
     queue.add_argument("--after", action="append", default=[])
     queue.add_argument("--shared", action="store_true")
-    status = commands.add_parser("status")
-    status.add_argument("--recover", action="store_true")
+    commands.add_parser("status")
     for name in ("close", "patch", "integrate", "cleanup", "rework", "conflict"):
         sub = commands.add_parser(name)
         sub.add_argument("name")
@@ -170,10 +159,6 @@ def info(run, attempt, *, closing=False):
             attempt["usage"]["response_seconds"] = round(max(0, completed - attempt["start"]), 1)
         elif state in ("done", "idle"):
             state = attempt["state"] = "starting"
-    else:
-        ledger.observe(attempt)
-        if state in ("done", "finished", "idle") and experience.service_failure(attempt["usage"]):
-            attempt.setdefault("failure_at", stamp())
     return state
 
 
@@ -191,128 +176,25 @@ def pauses(run):
     ]
 
 
-def candidates(report, paused, cooling, run, job, previous=None):
-    if any(notice["kind"] not in ("free", "go", "go_active", "model_budget") for notice in paused):
-        return []
-    denied = {n["model"] for n in paused} | set(cooling) | {previous}
-    go_paused = any(n["kind"] == "go" for n in paused)
-    free_paused = any(n["kind"] == "go_active" for n in paused) or (
-        any(n["kind"] == "free" for n in paused) and any(
-            j is not job and not j.get("result") and j["attempts"][-1]["state"] != "finished"
-            for j in run["jobs"].values()))
-    return [m for m in report["eligible"] if m not in denied
-            and not (go_paused if profiles.is_go(m) else free_paused)
-            and (job.get("model") is None or m == job["model"])]
-
-
-def select_model(run, job, previous=None):
-    report = discovery.scan()
-    cooling = experience.cooldowns([run, *neighbors(run)])
-    models = candidates(report, pauses(run), cooling, run, job, previous)
-    ordered, stats = experience.rank(models, job, report["inventory"], run["root"])
-    if not ordered:
-        print(json.dumps({"cooldowns": cooling, "unavailable": report["unavailable"],
-                          "pinned": report["blocked"].get(job.get("model"))}), file=sys.stderr)
-        return None
-    choice = ordered[0]
-    facts = report["inventory"][choice]
-    job["selection"] = {"identity": facts["identity"], "fingerprint": discovery.fingerprint(facts),
-                        "order": ordered, "history": stats, "cooldowns": cooling,
-                        "changes": report["changes"], "unavailable": report["unavailable"]}
-    return choice
-
-
-def child(path, name, tag):
-    # O Herdr cria seu próprio ambiente. Verifique o perfil dentro dele antes de executar.
-    run = load(path)
-    job = run["jobs"][name]
-    attempt = job["attempts"][-1]
-    require(
-        tag == attempt["tag"] and not job.get("result") and Path.cwd() == Path(job["cwd"]),
-        "Tentativa expirada ou diretório incorreto.",
-    )
-    check_files(job["role"], job["files"], Path.cwd())
-    model = attempt["model"]
-    os.environ["PATH"] = str(Path(attempt["executable"]).parent) + os.pathsep + os.environ["PATH"]
-    require(
-        binary("opencode") == attempt["executable"], "OpenCode não encontrado no caminho original."
-    )
-    report = discovery.scan(record=False)
-    require(model in report["eligible"] and
-            discovery.fingerprint(report["inventory"][model]) == attempt["selection"]["fingerprint"],
-            "Modelo indisponível ou alterado desde a seleção. Confira o catálogo.")
-    cooling = experience.cooldowns([run, *neighbors(run)])
-    require(model in candidates(report, pauses(run), cooling, run, job), "Modelo em pausa.")
-    variant = attempt.get("variant")
-    require(variant == profiles.variant(model, job), "Variante do modelo alterada. Confira o catálogo.")
-    selector = model + ("#" + variant if variant else "")
-    agent, env = profiles.environment(job, model)
-    oc = binary("opencode")
-    os.execve(
-        oc,
-        [
-            oc,
-            "mini",
-            "--standalone",
-            "--agent",
-            agent,
-            "--model",
-            selector,
-            "--prompt",
-            profiles.prompt(job),
-        ],
-        env,
-    )
-
-
-def launch(run, path, job, model):
+def launch(run, path, job, model, selected):
     tag = secrets.token_hex(6)
-    name = job["name"] + ("-r1" if job["attempts"] else "")
-    codex = model.startswith("codex/")
-    selected = routing.codex_profile(job) if codex else None
+    name = job["name"]
     attempt = {
         "usage": {},
-        "selection": job.get("selection"),
         "name": name,
-        "engine": "codex" if codex else "opencode",
-        "speed": ("fast" if job.get("urgent") else "default") if codex else None,
-        "variant": routing.CODEX[job["complexity"]][2] if codex else profiles.variant(model, job),
+        "engine": "codex",
+        "speed": "fast" if job.get("urgent") else "default",
+        "variant": routing.CODEX[job["complexity"]][2],
         "model": model,
         "tag": tag,
         "start": stamp(),
-        "executable": str(Path.home() / ".local/bin/herdr-delegate") if codex else binary("opencode"),
-        "agent": "gerente-" + job["role"] + "-" + tag,
+        "executable": str(selected[0]),
         "state": "pending",
     }
     job["attempts"].append(attempt)
     save(path, run)
     # Salve a intenção antes de chamar hc. Erro de transporte não garante que nada iniciou.
-    result = routing.codex_launch(job, attempt, selected) if codex else json.loads(
-        output(
-            [
-                binary("hc"),
-                "run",
-                "--bg",
-                "--json",
-                "--name",
-                name,
-                "--label",
-                "gerente=" + tag,
-                "--parent",
-                run["parent"],
-                "--cwd",
-                job["cwd"],
-                "--",
-                sys.executable,
-                str(ENTRY),
-                "_child",
-                str(path),
-                job["name"],
-                tag,
-            ],
-            timeout=75,
-        )
-    )
+    result = routing.codex_launch(job, attempt, selected)
     attempt["address"] = result["address"]
     save(path, run)
     info(run, attempt)
@@ -321,7 +203,7 @@ def launch(run, path, job, model):
 
 
 def direct(args):
-    return (args.engine == "auto" and not args.model and not args.urgent and args.estimate is not None
+    return (args.engine == "auto" and not args.urgent and args.estimate is not None
             and args.estimate < 65 and args.role not in READONLY)
 
 
@@ -395,17 +277,6 @@ def delegate(run, path, args, *, queued=False):
     active = [j for j in jobs.values() if not j.get("result")]
     require(queued or args.name not in run.get("queue", {}), "Nome já na fila.")
     require(args.task.strip() and args.accept.strip(), "Informe objetivo e aceite.")
-    require(
-        not args.test
-        or (
-            args.role == "tester"
-            and re.fullmatch(
-                r"\./dev (?:cargo test|just [\w-]*test[\w-]*|just docs-check)(?: [\w./:-]+)*",
-                args.test,
-            )
-        ),
-        "Use um comando de teste focado e simples via ./dev ou deixe a execução com o gerente.",
-    )
     root = Path(run["root"])
     check_files(args.role, args.file, root)
     require(not args.isolate or args.file, "Isole apenas edições.")
@@ -443,10 +314,8 @@ def delegate(run, path, args, *, queued=False):
         "accept": args.accept,
         "context": args.context,
         "files": args.file,
-        "test": args.test,
         "cwd": cwd,
         "review": args.review,
-        "model": args.model,
         "engine": args.engine,
         "complexity": args.complexity,
         "isolate": args.isolate,
@@ -454,14 +323,9 @@ def delegate(run, path, args, *, queued=False):
         "urgent": args.urgent,
         "attempts": [],
     }
-    if args.review:
-        job["review_model"] = target["attempts"][-1]["model"]
     for other in active:
         info(run, other["attempts"][-1])
     save(path, run)
-    if args.model is not None:
-        require(re.fullmatch(r"(?:opencode-go|opencode)/[a-z0-9][a-z0-9._-]{0,95}", args.model),
-                "Identificador de modelo inválido.")
     if direct(args):
         return {"decision": "direct", "reason": "A estimativa é menor que o tempo típico até editar."}
     others = list(neighbors(run))
@@ -474,24 +338,12 @@ def delegate(run, path, args, *, queued=False):
     require(not any(n["kind"] in ("budget", "unexpected_cost", "rate") for n in pauses(run)),
             "Delegações suspensas por alerta de consumo. Confira status e quota.")
     state = subscriptions.read()
-    engine = routing.decide(run, job, state, codex_reserved=sum(
+    routing.decide(run, job, state, codex_reserved=sum(
         j["attempts"][-1].get("engine") == "codex" for j in reserved
     ))
-    model = ("codex/" + routing.CODEX[args.complexity][1]
-             if engine == "codex" else select_model(run, job))
-    if not model:
-        for notice in ledger.alerts(run) + ledger.previous_limits():
-            if notice["paused"]:
-                print(
-                    notice["name"],
-                    notice["message"],
-                    notice["retry_at"] or "Prazo desconhecido.",
-                    file=sys.stderr,
-                )
-        raise ValueError(
-            "Sem modelo elegível do Go ou gratuito. Confira status e assuma a parte viável."
-        )
-    if (queued and engine == "opencode" and args.file and not args.shared
+    selected = routing.codex_profile(job)
+    model = "codex/" + routing.CODEX[args.complexity][1]
+    if (queued and args.file and not args.shared
             and (root / ".git").exists() and not work.changes(root)):
         job["isolate"] = True
     if job["isolate"]:
@@ -500,7 +352,7 @@ def delegate(run, path, args, *, queued=False):
         del run["queue"][args.name]
     jobs[args.name] = job
     try:
-        attempt = launch(run, path, job, model)
+        attempt = launch(run, path, job, model, selected)
     except Exception:
         if not job["attempts"]:
             del jobs[args.name]
@@ -510,23 +362,7 @@ def delegate(run, path, args, *, queued=False):
     return {**attempt, "alerts": ledger.alerts(run), "subscriptions": state, "cwd": job["cwd"]}
 
 
-def can_retry(job):
-    a = job["attempts"][-1]
-    usage = a.get("usage", {})
-    if a.get("engine") == "codex":
-        return False
-    if usage.get("pending") or usage.get("error") == "provider.budget-limit" or usage.get("cost"):
-        return False
-    transient = experience.service_failure(usage) or usage.get("error") in (
-        "provider.free-limit", "provider.go-active", "provider.go-limit")
-    if len(job["attempts"]) != 1 or a["state"] != "finished" or not transient or job["model"]:
-        return False
-    if job["files"]:
-        return bool(job.get("base") and not work.changes(work.check_tree(job)))
-    return True
-
-
-def status(run, path, recover):
+def status(run, path):
     for job in run["jobs"].values():
         if job.get("result"):
             continue
@@ -542,26 +378,12 @@ def status(run, path, recover):
                 file=sys.stderr,
             )
             continue
-    # Primeiro colete os limites de todos, inclusive de agentes posteriores na fila.
-    save(path, run)
-    if recover:
-        for job in run["jobs"].values():
-            if job.get("result") or not can_retry(job):
-                continue
-            try:
-                model = select_model(run, job, job["attempts"][-1]["model"])
-            except (ValueError, OSError, subprocess.TimeoutExpired):
-                print("Catálogo indisponível. Recuperação suspensa.", file=sys.stderr)
-                break
-            if model:
-                launch(run, path, job, model)
     save(path, run)
     emit(
         {
             "delivery": run["name"],
             **subscriptions.read(),
             "previous_limits": ledger.previous_limits(),
-            "cooldowns": experience.cooldowns([run, *neighbors(run)]),
             "other_alerts": [n for other in neighbors(run) for n in ledger.alerts(other) if n["paused"]],
             "limit": run["limit"],
             "codex_limit": run.get("codex_limit"),
@@ -612,7 +434,6 @@ def job_action(run, path, args):
         if args.result == "accepted":
             require(
                 a.get("exit_code") in (0, None)
-                and not experience.service_failure(a.get("usage", {}))
                 and not a.get("usage", {}).get("error")
                 and str(a.get("usage", {}).get("code")) != "429",
                 "A última tentativa falhou. Confira a entrega antes de prosseguir.",
@@ -656,42 +477,16 @@ def job_action(run, path, args):
 
 def main():
     os.umask(0o077)
-    if sys.argv[1:2] == ["_child"]:
-        child(Path(sys.argv[2]), *sys.argv[3:])
-        return
     args = cli()
     if args.command == "quota":
         emit({**subscriptions.read(), "previous_limits": ledger.previous_limits()})
         return
-    if args.command in ("billing-confirmed", "billing-forget"):
-        data = profiles.console()
-        key = subscriptions.workspace(data)
-        require(key, "Console desconectado. Não foi possível identificar o espaço.")
-        if args.command == "billing-confirmed":
-            require(profiles.allowance(data), "Confira a conexão Go.")
-            require(subscriptions.billing(data, confirm=True),
-                    "Confira se existe uma única conexão do Go neste espaço.")
-        else:
-            (BASE / ("billing-" + key + ".json")).unlink(missing_ok=True)
-        emit({"go_access": subscriptions.go_access(data)})
-        return
     if args.command in ("models", "catalog"):
-        report = discovery.scan(executable=args.command == "catalog")
         if args.command == "models":
-            emit(report["eligible"])
+            emit([model for _, model, _ in routing.CODEX.values()])
         else:
-            active = [load(Path(load(p))) for p in BASE.glob("*.active") if p.exists()]
-            cooling = experience.cooldowns(active)
-            notices = ledger.previous_limits() + [n for run in active for n in ledger.alerts(run) if n["paused"]]
-            available = candidates(report, notices, cooling, {"jobs": {}}, {})
-            ranks = {}
-            for role in ROLES:
-                order, stats = experience.rank(available, {"role": role, "complexity": "standard"},
-                                               report["inventory"], Path.cwd())
-                ranks[role] = {"order": order, "history": stats}
-            if not args.details:
-                report["count"] = len(report.pop("inventory"))
-            emit({**report, "available": available, "pauses": notices, "cooldowns": cooling, "standard": ranks})
+            emit({level: dict(profile=profile, model=model, effort=effort)
+                  for level, (profile, model, effort) in routing.CODEX.items()})
         return
     if args.command == "metrics":
         emit(ledger.history())
@@ -759,7 +554,7 @@ def main():
             del run["queue"][args.name]
             save(path, run)
         elif args.command == "status":
-            status(run, path, args.recover)
+            status(run, path)
         elif args.command == "stage":
             routing.checkpoint(run, None if args.phase == "work" else args.phase)
             save(path, run)
@@ -780,7 +575,7 @@ def main():
             routing.checkpoint(run, None)
             run["fixes"] = args.fixes
             summary = dict(
-                project=discovery.project(run["root"]),
+                project=hashlib.sha256(run["root"].encode()).hexdigest()[:24],
                 subscriptions_start=run.get("subscriptions_start"),
                 subscriptions_end=subscriptions.read(),
                 name=run["name"], start=run["start"], outcome=args.outcome, **ledger.snapshot(run)

@@ -127,7 +127,6 @@ def append_block(old, new):
         if old.count(start) != 1 or old.count(end) != 1 or old.index(start) > old.index(end):
             raise ValueError("Marcadores agent-kit inconsistentes. Confira a configuração.")
         return old[:old.index(start)] + block + old[old.index(end) + len(end):]
-    # A versão anterior do OpenCode usava outro nível nos títulos.
     normalized = re.sub(r"(?m)^#+ ", "", old)
     if new.strip() in old or (not shell and re.sub(r"(?m)^#+ ", "", new.strip()) in normalized):
         return old

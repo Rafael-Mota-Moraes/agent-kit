@@ -3,14 +3,12 @@
 import json
 import os
 import re
-import sqlite3
 import tempfile
 import time
-from contextlib import closing
 from pathlib import Path
 
 import benchmarks
-from profiles import is_go, require
+from profiles import require
 
 BASE = Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "gerente"
 
@@ -56,104 +54,13 @@ def codex_count():
     return None
 
 
-def tool_counts(con, session, start):
-    """Extrai só agregados. Caminhos, comandos e conteúdo não saem da consulta."""
-    try:
-        row = con.execute(
-            """WITH calls AS (
-                SELECT json_extract(data, '$.name') AS tool,
-                       json_extract(data, '$.state.status') AS status,
-                       json_extract(data, '$.state.input.path') AS path,
-                       json_extract(data, '$.state.input.offset') AS offset,
-                       json_extract(data, '$.state.input.limit') AS span,
-                       time_updated
-                FROM session_part WHERE session_id=? AND type='tool'
-            )
-            SELECT count(*) FILTER (WHERE tool='read' AND status='completed'),
-                   count(*) FILTER (WHERE tool IN ('grep','glob') AND status='completed'),
-                   count(*) FILTER (WHERE status='error'),
-                   min(time_updated) FILTER (WHERE tool IN ('edit','write','apply_patch')
-                                             AND status='completed'),
-                   count(*) FILTER (WHERE tool='read' AND status='completed' AND path IS NOT NULL)
-                   - count(DISTINCT json_array(path,offset,span))
-                     FILTER (WHERE tool='read' AND status='completed' AND path IS NOT NULL)
-            FROM calls""", (session,)
-        ).fetchone()
-        first = row[3]
-        return {
-            "reads": row[0],
-            "searches": row[1],
-            "tool_errors": row[2],
-            "first_edit_seconds": round(first / 1000 - start, 1)
-            if isinstance(first, int) and start is not None and first >= start * 1000 else None,
-            "repeated_reads": row[4],
-        }
-    except sqlite3.Error:
-        # Uma mudança de esquema nas ferramentas não pode ocultar limites de consumo.
-        return {}
-
-
-def usage(agent, start=None):
-    db = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "opencode/opencode.db"
-    try:
-        with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True, timeout=0.4)) as con:
-            matches = con.execute("SELECT id FROM session_v2 WHERE agent=?", (agent,)).fetchall()
-            if len(matches) != 1:
-                return {}
-            session = matches[0][0]
-            row = con.execute(
-                """SELECT tokens_input + tokens_output + tokens_reasoning +
-                tokens_cache_read + tokens_cache_write, cost, tokens_cache_read, tokens_cache_write
-                FROM session_v2 WHERE id=?""",
-                (session,),
-            ).fetchone()
-            if not row:
-                return {}
-            last = (
-                con.execute(
-                    """SELECT json_extract(data,'$.error.type'), json_extract(data,'$.error.status'),
-                   json_extract(data,'$.error.retryAfterMs'), json_extract(data,'$.time.completed'),
-                   json_extract(data,'$.retry.error.type'), json_extract(data,'$.retry.error.status'),
-                   json_extract(data,'$.retry.at'), json_extract(data,'$.finish')
-                FROM session_message WHERE session_id=? AND type='assistant' ORDER BY seq DESC LIMIT 1""",
-                    (session,),
-                ).fetchone()
-                or (None,) * 8
-            )
-            error, code, delay, completed, retry_error, retry_code, retry_at, finish = last
-            # O registro de uma resposta concluída pode conservar tentativas antigas.
-            pending = not (error or code or completed or finish) and bool(retry_error or retry_code)
-            if pending:
-                error, code = retry_error, retry_code
-            elif isinstance(completed, int) and isinstance(delay, int) and delay > 0:
-                retry_at = completed + delay
-            else:
-                retry_at = None
-            return {
-                "tokens": row[0],
-                "cost": row[1],
-                "response_seconds": round(completed / 1000 - start, 1)
-                if finish == "stop" and not error and isinstance(completed, int)
-                and start is not None and completed >= start * 1000 else None,
-                "cache_read": row[2],
-                "cache_write": row[3],
-                **tool_counts(con, session, start),
-                "error": error,
-                "code": code,
-                "retry_at_ms": retry_at,
-                "pending": pending,
-            }
-    except (sqlite3.Error, OSError, ValueError):
-        return {}
-
-
 def snapshot(run):
     jobs = list(run["jobs"].values())
     attempts = [a for j in jobs for a in j["attempts"]]
     results = [j.get("result") for j in jobs]
     start, end = run["baseline"], codex_count()
     from routing import classify
-    counts = [a.get("usage", {}).get("tokens") for a in attempts if a.get("engine") != "codex"]
+    counts = [a.get("usage", {}).get("tokens") for a in attempts]
     return {
         "strategy": classify(attempts),
         **{k: run.get(k) for k in ("cohort", "solo_seconds", "integration_seconds",
@@ -171,27 +78,18 @@ def snapshot(run):
         and None not in (start, end)
         and end >= start
         else None,
-        "opencode_tokens": sum(c for c in counts if c is not None) if None not in counts else None,
         "missing_usage": counts.count(None),
         "by_agent": [
             {
                 "role": j["role"],
                 "tag": a.get("tag"),
                 "name": a.get("name"),
-                "failure_at": a.get("failure_at"),
-                "incident": bool(a.get("incidents")),
-                "identity": (a.get("selection") or {}).get("identity"),
                 "rework": j.get("rework", 0) if a == j["attempts"][-1] else None,
                 "model": a["model"],
                 "seconds": a.get("end", stamp()) - a["start"],
                 "tokens": a.get("usage", {}).get("tokens"),
-                "cost": a.get("usage", {}).get("cost"),
-                **{key: a.get("usage", {}).get(key) for key in (
-                    "cache_read", "cache_write", "reads", "repeated_reads",
-                    "searches", "tool_errors", "first_edit_seconds", "response_seconds",
-                )},
-                "access": ("codex" if a.get("engine") == "codex"
-                           else "go" if is_go(a["model"]) else "free"),
+                "response_seconds": a.get("usage", {}).get("response_seconds"),
+                "access": a.get("engine"),
                 "complexity": j.get("complexity"),
                 "variant": a.get("variant"),
                 "speed": a.get("speed"),
@@ -224,35 +122,6 @@ def history():
     return {"groups": groups, "deliveries": records, "benchmarks": benchmarks.report(records)}
 
 
-def observe(attempt):
-    """Conserva o incidente para o relatório mesmo se houver troca de modelo."""
-    observed = usage(attempt["agent"], attempt.get("start"))
-    attempt["usage"] = observed
-    error = observed.get("error")
-    # Custo positivo exige verificação mesmo quando pode ser uma estimativa.
-    go = is_go(attempt["model"])
-    if error == "provider.model-budget-limit":
-        kind = "model_budget"
-    elif error == "provider.go-active":
-        kind = "go_active"
-    elif go and error == "provider.go-limit":
-        kind = "go"
-    elif error == "provider.budget-limit" or str(observed.get("code")) == "402":
-        kind = "budget"
-    elif observed.get("cost", 0) and observed["cost"] > 0:
-        kind = "unexpected_cost"
-    elif error == "provider.free-limit":
-        kind = "free"
-    elif error == "provider.rate-limit" or str(observed.get("code")) == "429":
-        kind = "rate"
-    else:
-        return
-    incident = attempt.setdefault("incidents", {})
-    incident[kind] = observed.get("retry_at_ms")
-    if (observed.get("cost") or 0) > 0:
-        incident["unexpected_cost"] = None
-
-
 def previous_limits():
     """Recupera só incidentes com prazo ainda válido, sem carregar sessões antigas."""
     from datetime import datetime
@@ -267,7 +136,7 @@ def previous_limits():
         for item in notices:
             try:
                 kind, model = item["kind"], item["model"]
-                if kind not in ("free", "go", "go_active", "rate", "model_budget") or item.get("inherited"):
+                if kind != "rate" or not model.startswith("codex/") or item.get("inherited"):
                     continue
                 until = datetime.fromisoformat(item["retry_at"])
                 if until.tzinfo is None or until.timestamp() <= now:
@@ -284,10 +153,6 @@ def alerts(run):
     from datetime import datetime
 
     messages = {
-        "go": "Limite compartilhado do Go atingido. Pause todos os modelos da assinatura.",
-        "go_active": "O provedor pediu a troca da faixa gratuita para o Go. Confira a franquia.",
-        "free": "Limite gratuito atingido. Preserve o trabalho e evite reutilizar este modelo.",
-        "model_budget": "Orçamento do modelo atingido. Pause a opção afetada.",
         "budget": "Limite de orçamento atingido. Suspenda novas delegações nesta entrega.",
         "rate": "HTTP 429 sem causa confirmada. Pause novas chamadas e confira o terminal.",
         "unexpected_cost": "Custo positivo registrado. Suspenda delegações e confira o consumo.",
@@ -297,6 +162,8 @@ def alerts(run):
     for job in run["jobs"].values():
         for attempt in job["attempts"]:
             for kind, until in attempt.get("incidents", {}).items():
+                if kind not in messages:
+                    continue
                 if not isinstance(until, int) or not 0 < until < 253402214400000:
                     until = None
                 notices.append(

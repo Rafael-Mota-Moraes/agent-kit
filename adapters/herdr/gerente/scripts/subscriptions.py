@@ -1,15 +1,12 @@
-"""Medição das assinaturas sem iniciar conversa nem gravar credenciais."""
+"""Medição da assinatura Codex sem iniciar conversa nem gravar credenciais."""
 
-import hashlib
 import json
 import os
 import select
 import subprocess
 import time
-from datetime import datetime, timezone
 
 import profiles
-from ledger import BASE, save
 
 
 def codex():
@@ -80,58 +77,8 @@ def codex():
         return None
 
 
-def peak(now=None):
-    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    return now.weekday() < 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10)
-
-
-def workspace(data):
-    info = data.get("workspace")
-    value = info.get("id") if isinstance(info, dict) else None
-    if isinstance(value, str) and value:
-        return hashlib.sha256(value.encode()).hexdigest()
-
-
-def billing(data, confirm=False):
-    """Confirmação humana por espaço. O Console não expõe estas opções nos medidores."""
-    key = workspace(data)
-    if not key:
-        return False
-    path = BASE / ("billing-" + key + ".json")
-    connection = data.get("_go_connection")
-    if not connection:
-        return False
-    fingerprint = hashlib.sha256(connection.encode()).hexdigest()
-    if confirm:
-        BASE.mkdir(exist_ok=True, parents=True, mode=0o700)
-        save(path, {"balance_off": True, "reload_off": True, "checked_at": int(time.time()),
-                    "connection": fingerprint})
-    try:
-        record = json.loads(path.read_text())
-        return (record.get("balance_off") is True and record.get("reload_off") is True
-                and record.get("connection") == fingerprint)
-    except (ValueError, OSError, AttributeError):
-        return False
-
-
-def go_access(data):
-    meters = profiles.allowance(data)
-    if not meters or not data.get("_go_connection"):
-        return "unavailable"
-    if any(m["limited"] or m["percent"] >= 100 for m in meters.values()):
-        return "limited"
-    if not billing(data):
-        return "billing_unverified"
-    if any(m["percent"] >= 95 for m in meters.values()):
-        return "reserve"
-    return "ready"
-
-
 def read():
-    data = profiles.console()
-    return {"codex": codex(), "go": profiles.allowance(data), "go_access": go_access(data),
-            "billing_confirmed": billing(data), "deepseek_peak": peak(),
-            "observed_at": int(time.time())}
+    return {"codex": codex(), "observed_at": int(time.time())}
 
 
 def headroom(state):

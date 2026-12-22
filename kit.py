@@ -8,7 +8,7 @@ import subprocess
 import tomllib
 
 ROOT = Path(__file__).resolve().parent
-PROFILES = ("portable", "codex", "opencode", "herdr")
+PROFILES = ("portable", "codex", "herdr")
 
 
 def catalog():
@@ -88,9 +88,7 @@ def build(folder, profile):
         return
 
     rules = instructions.read_text(encoding="utf-8")
-    if profile == "opencode":
-        rules += "\n" + (ROOT / "adapters/opencode/jev.md").read_text(encoding="utf-8")
-    elif profile == "codex":
+    if profile == "codex":
         (manager / "agents").mkdir(exist_ok=True)
         shutil.copy2(ROOT / "adapters/codex/openai.yaml", manager / "agents")
     elif profile == "herdr":

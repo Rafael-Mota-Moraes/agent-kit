@@ -79,9 +79,6 @@ func (e *Engine) scan(src Source) error {
 	if err != nil || real != src.Path {
 		return errors.New("fonte ausente ou link")
 	}
-	if src.Kind == "opencode" {
-		return e.importOpenCode(src)
-	}
 	if src.Kind != "project" && src.Kind != "library" && src.Kind != "ai-memory" && src.Kind != "experience" && src.Kind != "history" {
 		return errors.New("tipo de fonte inválido")
 	}

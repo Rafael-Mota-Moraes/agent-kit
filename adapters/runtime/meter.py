@@ -17,18 +17,6 @@ def windows(provider):
             {"Percent": w["percent"], "Minutes": w["minutes"], "ResetsAt": w["resetsAt"] // 1000}
             for w in state["windows"]
         ]
-    if provider == "go":
-        data = subscriptions.profiles.console()
-        if subscriptions.go_access(data) != "ready":
-            return []
-        return [
-            {
-                "Percent": w["percent"],
-                "Minutes": {"rolling": 300, "weekly": 10080, "monthly": 43200}[key],
-                "ResetsAt": int(w["resetsAt"] / 1000),
-            }
-            for key, w in subscriptions.profiles.allowance(data).items()
-        ]
     return []
 
 

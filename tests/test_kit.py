@@ -60,7 +60,7 @@ class BundleTests(unittest.TestCase):
         self.assertIn("  skill-creator", listing)
         self.assertIn("  pages:write-page", listing)
         self.assertIn("Matt Pocock", self.cli("render", "grilling"))
-        for profile in ("portable", "opencode", "codex", "herdr"):
+        for profile in ("portable", "codex", "herdr"):
             self.cli("export", profile, "--profile", profile)
             folder = self.home / profile / "skills"
             for name in names:
@@ -83,15 +83,15 @@ class BundleTests(unittest.TestCase):
                          (ROOT / "skills/gerente/SKILL.md").read_bytes())
         for path in target.rglob("*"):
             if path.is_file() and path.suffix == ".md":
-                self.assertNotRegex(path.read_text(), r"(?i)herdr|opencode|codex|gpt-|qwen|\$HOME")
+                self.assertNotRegex(path.read_text(), r"(?i)herdr|codex|gpt-|qwen|\$HOME")
 
     def test_clients(self):
-        for profile in ("codex", "opencode", "herdr"):
+        for profile in ("codex", "herdr"):
             self.cli("export", profile, "--profile", profile)
             target = self.home / profile
             manager = target / "skills/gerente"
-            self.assertEqual("Jev" in (target / "AGENTS.md").read_text(), profile == "opencode")
-            self.assertEqual((manager / "agents/openai.yaml").exists(), profile != "opencode")
+            self.assertEqual((target / "AGENTS.md").read_bytes(), (ROOT / "INSTRUCTIONS.md").read_bytes())
+            self.assertTrue((manager / "agents/openai.yaml").exists())
             self.assertEqual((manager / "scripts").exists(), profile == "herdr")
             for path in manager.rglob("*.md"):
                 for link in re.findall(r"\]\(([^)]+)\)", path.read_text()):

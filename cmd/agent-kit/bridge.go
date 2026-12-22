@@ -15,6 +15,9 @@ type object = map[string]any
 
 func str(v any) string { s, _ := v.(string); return s }
 func hook(client string) error {
+	if client != "codex" && client != "claude" {
+		return fmt.Errorf("cliente desconhecido")
+	}
 	if os.Getenv("AGENT_KIT_WORKER") == "1" {
 		return nil
 	}
@@ -44,9 +47,6 @@ func hook(client string) error {
 	text := str(reply.Result)
 	if reply.Error != "" {
 		text = "Agent Kit indisponível. Não presuma leitura ou gravação de memória."
-	}
-	if client == "opencode" {
-		return json.NewEncoder(os.Stdout).Encode(object{"context": text})
 	}
 	if (op == "start" || op == "prompt") && text != "" {
 		return json.NewEncoder(os.Stdout).Encode(object{"hookSpecificOutput": object{"hookEventName": name, "additionalContext": text}})

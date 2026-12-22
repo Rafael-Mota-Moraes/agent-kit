@@ -24,11 +24,11 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_wall_time_and_missing_measurements(self):
         records = [
-            delivery("mixed", 80, integration_seconds=20, validation_seconds=10, fixes=0),
-            delivery("mixed", 60, integration_seconds=0, validation_seconds=None, fixes=3),
-            delivery("mixed", 400, fixes=None, codex_tokens=900, opencode_tokens=50),
+            delivery("codex", 80, integration_seconds=20, validation_seconds=10, fixes=0),
+            delivery("codex", 60, integration_seconds=0, validation_seconds=None, fixes=3),
+            delivery("codex", 400, fixes=None, codex_tokens=900),
         ]
-        stats = report(records)["cohorts"]["busca"]["mixed"]
+        stats = report(records)["cohorts"]["busca"]["codex"]
         self.assertEqual(stats["delivered"], 3)
         self.assertEqual(stats["seconds"], {"samples": 3, "median": 80, "total": 540})
         self.assertEqual(stats["integration_seconds"]["median"], 10)
@@ -58,19 +58,16 @@ class BenchmarkTests(unittest.TestCase):
             [delivery("solo", 100)] * 4
             + [delivery("solo", 100, cohort="interface")] * 5
             + [delivery("solo", 1, outcome="partial"), delivery("solo", 2, outcome="cancelled")]
-            + [delivery("opencode", 80, solo_seconds=500)] * 5
-            + [delivery("mixed", 10)] * 4
-            + [delivery("mixed", None)]
+            + [delivery("codex", 80, solo_seconds=500)] * 5
         )
         result = report(records)
         self.assertEqual(result["minimum_deliveries"], 5)
         self.assertEqual(result["excluded"], 2)
-        self.assertIsNone(result["cohorts"]["busca"]["opencode"]["vs_solo"])
+        self.assertIsNone(result["cohorts"]["busca"]["codex"]["vs_solo"])
         records.append(delivery("solo", 1000))
         stats = report(records)["cohorts"]["busca"]
         self.assertIsNone(stats["solo"]["vs_solo"])
-        self.assertIsNone(stats["mixed"]["vs_solo"])
-        self.assertEqual(stats["opencode"]["vs_solo"], {"saved_seconds": 20, "saved_percent": 20})
+        self.assertEqual(stats["codex"]["vs_solo"], {"saved_seconds": 20, "saved_percent": 20})
 
     def test_slower_strategy_and_zero_baseline(self):
         records = [delivery("solo", 0)] * 5 + [delivery("codex", 3)] * 5

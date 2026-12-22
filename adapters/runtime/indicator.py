@@ -105,9 +105,8 @@ def main():
         return Gtk.Image.new_from_icon_name(name + "-symbolic", Gtk.IconSize.MENU)
 
     def brand(name):
-        asset = {"OpenAI": "openai", "OpenCode": "opencode"}.get(name)
-        if asset:
-            path = Path.home() / ".local/share/ai-usagebar/tray/icons" / f"{asset}.svg"
+        if name == "OpenAI":
+            path = Path.home() / ".local/share/ai-usagebar/tray/icons/openai.svg"
             try:
                 svg = path.read_bytes().replace(b"#ffffff", b"#dfd2fa")
                 loader = GdkPixbuf.PixbufLoader.new_with_type("svg")

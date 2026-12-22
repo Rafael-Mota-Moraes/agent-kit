@@ -34,31 +34,18 @@ def decide(run, job, state, *, codex_reserved=0):
     engine = job["engine"]
     if job.get("urgent"):
         profiles.require(engine == "codex" and job["complexity"] == "complex"
-                         and not job.get("model") and subscriptions.headroom(state) >= 50,
+                         and subscriptions.headroom(state) >= 50,
                          "Fast exige Codex complexo explícito e pelo menos 50% de folga.")
-    if job.get("model"):
-        profiles.require(engine != "codex", "Modelo OpenCode incompatível com o Codex.")
-        return "opencode"
-    if engine == "opencode":
-        return engine
+    profiles.require(engine in ("auto", "codex") and not job.get("model"), "Perfil inválido.")
     available = subscriptions.headroom(state)
     active = sum(not j.get("result") and j["attempts"][-1].get("engine") == "codex"
                  for j in run["jobs"].values())
     eligible = (run.get("allow_codex") and active < (run.get("codex_limit") or float("inf"))
                 and active + codex_reserved < available // 10
                 and (job.get("chat") or not chat_busy())
-                and not job.get("test") and not job.get("isolate"))
-    if engine == "codex":
-        profiles.require(eligible, "Codex indisponível, sem autorização, sem vaga ou em reserva.")
-        return engine
-    if not eligible:
-        return "opencode"
-    if state["go_access"] != "ready":
-        return "codex"
-    if available >= 30 and (job["complexity"] == "complex"
-                            or (state["deepseek_peak"] and job["role"] == "reviewer")):
-        return "codex"
-    return "opencode"
+                and not job.get("test"))
+    profiles.require(eligible, "Codex indisponível, sem autorização, sem vaga ou em reserva.")
+    return "codex"
 
 
 def codex_profile(job):
@@ -101,7 +88,7 @@ def checkpoint(run, stage):
 
 
 def classify(attempts):
-    kinds = {a.get("engine", "opencode") for a in attempts}
+    kinds = {a.get("engine", "unknown") for a in attempts}
     if len(kinds) > 1:
         return "mixed"
     return next(iter(kinds), "solo")

@@ -60,17 +60,17 @@ class UsageTests(unittest.TestCase):
         modules.start()
         self.addCleanup(modules.stop)
         root = Path(__file__).resolve().parents[1]
-        self.usage = runpy.run_path(str(root / "extensions/usagebar-opencode/ai_usagebar_opencode.py"))
+        self.usage = runpy.run_path(str(root / "extensions/usagebar/ai_usagebar_kit.py"))
 
     def test_compact_report(self):
         entries = [
             {"id": "openai@perfil", "metric": {"percent": 0}, "stale": True},
-            {"id": "opencode-local", "metric": {"value": "100 tokens hoje"}},
+            {"id": "other", "metric": {"percent": 25}},
             {"id": "other", "metric": {"value": "privado"}, "error": "privado"},
             {"id": "offline", "error": "privado"},
         ]
         self.assertEqual(self.usage["usage_rows"](entries), [
-            ("OpenAI", "0% usado · anterior"), ("OpenCode", "100 tokens hoje")
+            ("OpenAI", "0% usado · anterior"), ("Other", "25% usado")
         ])
 
     def test_dashboard_uses_workarea_and_keeps_dragged_position(self):

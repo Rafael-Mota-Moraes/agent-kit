@@ -29,15 +29,13 @@ class Item:
 ITEMS = (
     Item("portable", "Kit portátil", "Instruções e skills em ~/.local/share/agent-kit/portable para usar em qualquer cliente."),
     Item("codex", "Codex · instruções e skills", "Instala regras e skills. Respeita a configuração do plugin de Matt Pocock.", ("codex",)),
-    Item("opencode", "OpenCode · instruções e skills", "Inclui as orientações para Jev, as skills e o atalho opencode2.", ("opencode",)),
-    Item("local", "OpenCode · provedor Qwen local", "Configura providers.local em 127.0.0.1:18080. Mantém o modelo principal atual.", ("opencode",)),
-    Item("herdr", "Herdr · gerente com delegação", "Instala no Codex a versão completa, quatro perfis e herdr-delegate. Não abre agentes.", ("hc", "codex", "opencode", "curl", "zsh")),
+    Item("herdr", "Herdr · gerente com delegação", "Instala no Codex a versão completa, quatro perfis e herdr-delegate. Não abre agentes.", ("hc", "codex", "zsh")),
     Item("zsh", "Herdr · integração com Zsh", "Acrescenta a função codex ao .zshenv para terminais do Herdr.", ("hc", "codex", "zsh")),
     Item("appearance", "Herdr · aparência", "Aplica o tema escuro e ajustes de som, fonte e espaçamento do terminal.", ("herdr-app",)),
     Item("memory", "AI Memory · preferências", "Aplica idioma inglês e limites de consolidação. Não ativa serviço, coleta ou hooks.", ("ai-memory",)),
-    Item("tray", "AI Usage Bar · painel de consumo", "Inclui o cartão do OpenCode e integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar", "opencode")),
+    Item("tray", "AI Usage Bar · painel de consumo", "Integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar",)),
     Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai, OpenRouter e Anthropic nas preferências pessoais.", ("ai-usagebar",)),
-    Item("qwen", "Qwen · comando local", "Instala o comando qwen e exemplos do OpenCode, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
+    Item("qwen", "Qwen · comando local", "Instala o comando qwen, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
     Item("runtime", "Agente pessoal · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
     Item("claude", "Claude Code · integração", "Instala os hooks e instruções do agente local.", ("claude",)),
     Item("indicator", "Agente pessoal · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
@@ -46,7 +44,7 @@ KEYS = {item.key for item in ITEMS}
 
 
 def tray(plan, bindir, temp):
-    extension = kit.ROOT / "extensions/usagebar-opencode"
+    extension = kit.ROOT / "extensions/usagebar"
     source = os.getenv("USAGEBAR_SRC")
     base = Path(source) / "linux-mint" if source else bindir
     launcher = base / "ai-usagebar-tray"
@@ -55,20 +53,14 @@ def tray(plan, bindir, temp):
         raise ValueError("Falta o painel Cinnamon. Defina USAGEBAR_SRC com os fontes do AI Usage Bar 1.48.1 ou desmarque tray.")
     target = temp / launcher.name
     shutil.copyfile(launcher, target)
-    patched = "3420bafc169565b2a375b34e0e92ef9846abfb17f922a545da3cf3aa2b482108"
-    integrated = "e2e725aec4e08beda08c820a602b72eeb217ffc39a95c7af44889ee3a950f3d6"
-    movable = "9e73721d4b1f08bd40c846f9121e3f381dd0d24b06effbc92bdeb293837918e5"
-    if sha256(target.read_bytes()).hexdigest() not in (patched, integrated, movable):
+    movable = "dd2681b3b41a141e3121e3adb199903f13101f1286cdb6b4b94d64cf33a85127"
+    if sha256(target.read_bytes()).hexdigest() == "f771a4b5b3bb1a07b88298f5ceb12afa17f3af43f8079a35ac86e519a3079b4b":
         subprocess.run(["git", "apply", extension / "tray.patch"], cwd=temp, check=True)
-    if sha256(target.read_bytes()).hexdigest() == patched:
-        subprocess.run(["git", "apply", extension / "indicator.patch"], cwd=temp, check=True)
-    if sha256(target.read_bytes()).hexdigest() == integrated:
-        subprocess.run(["git", "apply", extension / "window.patch"], cwd=temp, check=True)
     if (sha256(target.read_bytes()).hexdigest() != movable or
             sha256(model.read_bytes()).hexdigest() != "aecbd919fa05149ee3eb9b9c3e63cf7d40cea61fe603742bd29a164ba00fda72"):
         raise ValueError("Painel diferente da versão 1.48.1. Confira USAGEBAR_SRC ou desmarque tray.")
     plan.copy(model, bindir / model.name)
-    plan.copy(extension / "ai_usagebar_opencode.py", bindir / "ai_usagebar_opencode.py")
+    plan.copy(extension / "ai_usagebar_kit.py", bindir / "ai_usagebar_kit.py")
     plan.add(bindir / launcher.name, target.read_bytes(), executable=True)
 
 
@@ -114,7 +106,7 @@ def prepare(selected, home, temp, args=None):
     data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     if args and args.remove_runtime:
-        runtime_install.prepare(plan, home, temp, {"codex","opencode","claude"}, removing=True)
+        runtime_install.prepare(plan, home, temp, {"codex", "claude"}, removing=True)
         return plan
     missing = {cmd for item in ITEMS if item.key in selected
                for cmd in item.commands if not shutil.which(cmd)}
@@ -133,15 +125,6 @@ def prepare(selected, home, temp, args=None):
         install_skills(plan, folder / "skills", codex / "skills", codex=codex, full=full)
         if "codex" in selected:
             plan.copy(folder / "AGENTS.md", codex / "AGENTS.md", append_block)
-    if "opencode" in selected:
-        folder = temp / "opencode"
-        kit.build(folder, "opencode")
-        install_skills(plan, folder / "skills", config / "opencode/skills")
-        plan.copy(folder / "AGENTS.md", config / "opencode/AGENTS.md", append_block)
-        shortcut = home / ".opencode/bin/opencode2"
-        plan.copy(adapters / "opencode/opencode2", shortcut)
-        if not shortcut.with_name("opencode").is_file():
-            plan.notes.append("O atalho opencode2 espera o cliente em ~/.opencode/bin/opencode.")
     if "herdr" in selected and not (bindir / "hc").is_file():
         plan.notes.append("O lançador herdr-delegate requer ~/.local/bin/hc.")
     if "zsh" in selected:
@@ -151,13 +134,11 @@ def prepare(selected, home, temp, args=None):
             plan.notes.append("Para delegar, instale também o gerente do Herdr.")
     if "appearance" in selected:
         plan.copy(adapters / "herdr/settings.json", config / "herdr-app/settings.json", json_settings)
-    if "local" in selected:
-        plan.copy(adapters / "opencode/qwen-provider.json", config / "opencode/opencode.json", json_settings)
     if "memory" in selected:
         memory = Path(os.environ.get("AI_MEMORY_DATA_DIR") or data / "ai-memory")
         plan.copy(adapters / "ai-memory/preferences.toml", memory / "config.toml", preferences)
     if "providers" in selected:
-        plan.copy(kit.ROOT / "extensions/usagebar-opencode/providers.toml",
+        plan.copy(kit.ROOT / "extensions/usagebar/providers.toml",
                   config / "ai-usagebar/config.toml", preferences)
     if "tray" in selected:
         tray(plan, bindir, temp)
@@ -165,8 +146,6 @@ def prepare(selected, home, temp, args=None):
         folder = data / "agent-kit/qwen"
         for name in ("qwen", "weights.py", "README.md"):
             plan.copy(kit.ROOT / "tools/qwen" / name, folder / name)
-        for name in ("qwen-project.json", "qwen-provider.json"):
-            plan.copy(adapters / "opencode" / name, folder / name)
         script = f'#!/bin/sh\nexec {shlex.quote(str(folder / "qwen"))} "$@"\n'
         plan.add(bindir / "qwen", script.encode(), executable=True)
     if selected & {"runtime", "claude", "indicator"}:

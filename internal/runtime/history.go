@@ -3,15 +3,12 @@ package runtime
 import (
 	"agent-kit/internal/palace"
 	"bufio"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -158,63 +155,6 @@ func (e *Engine) importHistory(p string, src Source) error {
 		}
 	}
 	e.Sources[digest] = "history-v2"
-	e.Dirty = true
-	return nil
-}
-
-// OpenCode 2 stores prompts on the message and responses as individual parts.
-// Use a point-in-time, read-only query and never select reasoning or tool rows.
-func (e *Engine) importOpenCode(src Source) error {
-	if src.Before <= 0 {
-		return errors.New("importação requer data de corte")
-	}
-	key := palace.Digest(src.Path)
-	if e.Sources[key] != "" {
-		return nil
-	}
-	uri := url.URL{Scheme: "file", Path: src.Path, RawQuery: "mode=ro&_query_only=1"}
-	db, err := sql.Open("sqlite3", uri.String())
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	rows, err := db.Query(`SELECT m.session_id,m.id,m.type,m.time_created,coalesce(p.ordinal,-1),
- CASE WHEN m.type='user' THEN json_extract(m.data,'$.text') ELSE json_extract(p.data,'$.text') END
- FROM session_message m LEFT JOIN session_part p ON m.type='assistant' AND p.message_id=m.id AND p.type='text'
- WHERE (m.type='user' OR p.type='text') AND m.time_created<? AND m.time_updated<? AND coalesce(p.time_updated,0)<?
- ORDER BY m.session_id,m.seq,p.ordinal`, src.Before*1000, src.Before*1000, src.Before*1000)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	previous := map[string]string{}
-	for rows.Next() {
-		var session, id, role string
-		var text sql.NullString
-		var at, n int64
-		if err = rows.Scan(&session, &id, &role, &at, &n, &text); err != nil {
-			return err
-		}
-		if strings.TrimSpace(text.String) == "" || palace.Sensitive(text.String) || len(text.String) > 1<<20 {
-			continue
-		}
-		record := palace.Record{ID: palace.Digest("opencode/" + id + "/" + strconv.FormatInt(n, 10))[:24], At: time.UnixMilli(at).UTC().Format(time.RFC3339Nano), Kind: "episode", Source: src.Path, Text: text.String, Context: unique([]string{src.Domain, role, "opencode"})}
-		if role == "user" {
-			previous[session] = record.ID
-		} else if previous[session] != "" {
-			record.Links = []string{previous[session]}
-		}
-		if _, ok := e.Get(record.ID); ok {
-			continue
-		}
-		if _, err = e.Put(record); err != nil {
-			return err
-		}
-	}
-	if err = rows.Err(); err != nil {
-		return err
-	}
-	e.Sources[key] = "imported"
 	e.Dirty = true
 	return nil
 }

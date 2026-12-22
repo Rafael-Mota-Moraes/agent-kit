@@ -23,7 +23,7 @@ obter a confirmação de instalação. Verifique cuidadosamente as opções.
 - `--personal` seleciona os clientes detectados e mostra as fontes encontradas.
   No Cinnamon, também seleciona o indicador do agente.
   Inclui o gerente completo quando há Codex e Herdr. Para selecionar manualmente,
-  use `runtime codex opencode` e, se desejar, `claude herdr`.
+  use `runtime codex` e, se desejar, `claude herdr`.
 - `--activate` inicia agora e habilita no login. `--boot` também pede ao
   loginctl a permanência do gerenciador de serviços do usuário (linger).
   Essa opção afeta todos os serviços da conta, inclusive após logout. Dependendo
@@ -42,13 +42,13 @@ obter a confirmação de instalação. Verifique cuidadosamente as opções.
 Exemplo para revisar apenas os clientes escolhidos e uma pasta de projetos.
 
 ~~~sh
-./install.sh --dry-run --activate runtime codex opencode --source "project=$HOME/projetos"
+./install.sh --dry-run --activate runtime codex --source "project=$HOME/projetos"
 ~~~
 
 Reabra os clientes para recarregar os hooks. Confira a confiança dos hooks
 na interface de cada cliente. Os adaptadores suportam o formato hooks.json
-do Codex, o plugin do OpenCode 2 e os hooks em settings.json do Claude Code.
-O instalador registra o MCP no Codex e OpenCode 2. Nos demais clientes, o
+do Codex e os hooks em settings.json do Claude Code.
+O instalador registra o MCP no Codex. Nos demais clientes, o
 servidor stdio usa o comando `~/.local/bin/agent-kit mcp`. Clientes sem identificação
 de sessão precisam de uma ponte de eventos ou da CLI. O MCP não inicia sessões
 nem oferece aprovação, exclusão ou execução de shell.
@@ -329,7 +329,7 @@ O servidor não expõe uma porta TCP.
 | [CLI e pontes](cmd/agent-kit) | Serviço, mensagens de hooks, MCP e verificação de instalação |
 | [Palácio](internal/palace) | Arquivos, versões, relações, classificação, busca e snapshots |
 | [Coordenação](internal/runtime) | Sessões, descoberta, tarefas, reservas, orçamento e revisões |
-| [Adaptadores](adapters/runtime) | Identidade inicial, OpenCode 2, medição e execução por assinatura |
+| [Adaptadores](adapters/runtime) | Identidade inicial, medição e execução por assinatura |
 | [Gerente](adapters/herdr/gerente/HERDR.md) | Papéis dinâmicos, delegação visível no Herdr, worktrees e avaliação |
 
 A pasta padrão é `~/.local/share/agent-kit/runtime/`, respeitando
@@ -384,8 +384,8 @@ como `pessoal` ou `trabalho`. A lista vazia desativa a descoberta externa.
   sensíveis e padrões conhecidos de segredos são ignorados. A filtragem é
   heurística. Não autorize diretórios com credenciais ou documentos restritos.
 - `history` importa mensagens textuais JSONL de sessões antigas do Codex e
-  Claude. Para arquivos `.jsonl.zst` é necessário o executável `zstd`. O importador também entende eventos `item_completed` e ignora etapas intermediárias. `opencode` lê mensagens e partes de texto do SQLite do OpenCode 2
-  em modo somente leitura. `ai-memory` copia páginas de uma wiki preexistente.
+  Claude. Para arquivos `.jsonl.zst` é necessário o executável `zstd`. O importador também entende eventos `item_completed` e ignora etapas intermediárias.
+- `ai-memory` copia páginas de uma wiki preexistente.
   A instalação grava o corte `Before` em segundos Unix. O importador JSONL e o da wiki ignoram arquivos modificados após o corte.
   A importação não recupera arquivos já excluídos nem transcrições incompletas.
   Até o serviço iniciar, nenhum histórico é processado.
@@ -467,14 +467,7 @@ A ordem define a preferência. Instale somente executáveis de confiança.
 O medidor retorna uma lista JSON de janelas com `Percent`, `Minutes` e
 `ResetsAt` em segundos Unix. O executor recebe JSON em stdin com tarefa,
 dados e instruções e devolve uma lista JSON de resultados. Veja o
-[executor de referência](adapters/runtime/codex-worker.py). Para usar também o OpenCode Go adicione uma entrada a `Providers` com
-`Name` igual a `go`, `Meter` igual a `["/caminho/bridge/meter.py","go"]`,
-`Command` igual a `["/caminho/bridge/opencode-worker.py","opencode-go/hy4-flash"]`,
-`Estimate` igual a 1 e `Research` falso. Use os caminhos absolutos instalados em
-`~/.local/share/agent-kit/bridge/` e um modelo elegível do gerente. A ponte
-exige o registro local de confirmação do gerente para cobrança extra e recarga
-desabilitadas, verifica o perfil sem ferramentas e recusa pesquisas. O OpenCode
-pode arquivar as sessões no próprio histórico. Outros provedores precisam de
+[executor de referência](adapters/runtime/codex-worker.py). Outros provedores precisam de
 um executor configurado.
 
 A reserva considera todas as janelas. A meta de 5% tem corte preventivo

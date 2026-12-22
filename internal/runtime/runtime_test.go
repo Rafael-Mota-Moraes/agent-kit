@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"agent-kit/internal/palace"
-	"database/sql"
 	"fmt"
 	"os"
 	"os/exec"
@@ -244,30 +243,6 @@ func TestInvalidMeter(t *testing.T) {
 	}
 }
 
-func TestOpenCodeSnapshot(t *testing.T) {
-	e := engine(t)
-	path := filepath.Join(t.TempDir(), "opencode.db")
-	db, err := sql.Open("sqlite3", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = db.Exec(`CREATE TABLE session_message(session_id,id,type,time_created,time_updated,seq,data);
- CREATE TABLE session_part(message_id,ordinal,type,data,time_updated);
- INSERT INTO session_message VALUES ("s","m","user",100,102,1,'{"text":"pergunta registrada"}'),("s","a","assistant",200,203,2,'{}'),("s","n","user",3000,3000,3,'{"text":"excluída"}');
- INSERT INTO session_part VALUES ("a",1,"text",'{"text":"resposta registrada"}',204),("a",2,"reasoning",'{"text":"excluída"}',205);`)
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err = e.scan(Source{Kind: "opencode", Path: path, Before: 2}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if e.Count() != 2 || len(e.Search("excluída", nil, false, 4)) != 0 {
-		t.Fatal(e.Count())
-	}
-}
 func TestRecallThroughEntity(t *testing.T) {
 	e := engine(t)
 	a, err := e.Put(palace.Record{Kind: "fact", Text: "Caderno de ornitologia", Context: []string{"campo"}})

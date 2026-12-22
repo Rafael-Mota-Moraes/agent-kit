@@ -3,7 +3,7 @@
 from statistics import median
 
 MIN_DELIVERIES = 5
-STRATEGIES = ("solo", "codex", "opencode", "mixed")
+STRATEGIES = ("solo", "codex")
 FIELDS = ("seconds", "integration_seconds", "validation_seconds", "fixes", "solo_seconds")
 
 

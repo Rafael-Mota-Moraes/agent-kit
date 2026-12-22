@@ -1,6 +1,5 @@
 """Exercita a instalação somente em casas temporárias."""
 
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -48,15 +47,13 @@ class InstallTests(unittest.TestCase):
         self.assertFalse((self.home / ".codex").exists())
 
     def test_combined_profiles_and_repeat(self):
-        names = "codex herdr zsh opencode qwen appearance memory providers local portable".split()
+        names = "codex herdr zsh qwen appearance memory providers portable".split()
         self.cli(*names, answers="sim\n")
         self.assertTrue(os.access(self.home / ".local/bin/herdr-delegate", os.X_OK))
         skill = self.home / ".codex/skills/gerente"
         self.assertTrue((skill / "HERDR.md").is_file())
         self.assertTrue(os.access(skill / "scripts/gerente", os.X_OK))
         self.assertIn("HERDR.md", (skill / "SKILL.md").read_text())
-        self.assertIn("Jev", (self.home / ".config/opencode/AGENTS.md").read_text())
-        self.assertNotIn("Jev", (self.home / ".codex/AGENTS.md").read_text())
         subprocess.run([self.home / ".local/bin/qwen", "--help"], env=self.env,
                        check=True, capture_output=True)
         self.assertIn("Nenhum arquivo alterado", self.cli(*names))
@@ -68,23 +65,18 @@ class InstallTests(unittest.TestCase):
         previous = 'language = "pt-BR" # manter comentário\n[other]\nx = 3\n[consolidation]'
         memory = self.fixture(".local/share/ai-memory/config.toml", previous)
         memory.chmod(0o600)
-        settings = self.fixture(".config/opencode/opencode.json",
-                                '{"providers":{"other":{}},"model":"custom"}')
         rules = self.fixture(".codex/AGENTS.md", "# Local\n")
         zsh = self.fixture(".zshenv", "export TEST=1\n")
-        self.cli("codex", "memory", "zsh", "local", answers="s\n")
+        self.cli("codex", "memory", "zsh", answers="s\n")
         prefs = tomllib.loads(memory.read_text())
         self.assertEqual(prefs["other"], {"x": 3})
         self.assertEqual(prefs["language"], "en")
         self.assertEqual(prefs["consolidation"]["max_input_tokens"], 100000)
         self.assertIn("# manter comentário", memory.read_text())
         self.assertEqual(memory.stat().st_mode & 0o777, 0o600)
-        obj = json.loads(settings.read_text())
-        self.assertEqual(obj["model"], "custom")
-        self.assertEqual(set(obj["providers"]), {"local", "other"})
         self.assertTrue(rules.read_text().startswith("# Local\n"))
         self.assertTrue(zsh.read_text().startswith("export TEST=1\n"))
-        self.cli("codex", "memory", "zsh", "local")
+        self.cli("codex", "memory", "zsh")
         self.assertEqual(zsh.read_text().count("function codex"), 1)
         backups = list((self.home / ".local/state/agent-kit/backups").iterdir())
         self.assertEqual(len(backups), 1)
@@ -99,11 +91,10 @@ class InstallTests(unittest.TestCase):
     def test_skills_respect_plugin_and_local_override(self):
         config = self.fixture(".codex/config.toml",
                               '[plugins."mattpocock-skills@mattpocock"]\nenabled = true\n')
-        custom = self.fixture(".config/opencode/skills/tdd/SKILL.md", "personalizada")
-        self.cli("codex", "opencode", answers="s\n")
+        custom = self.fixture(".codex/skills/tdd/SKILL.md", "personalizada")
+        self.cli("codex", answers="s\n")
         self.assertEqual(custom.read_text(), "personalizada")
         self.assertFalse((custom.parent / "mocking.md").exists())
-        self.assertTrue((self.home / ".config/opencode/skills/grilling/SKILL.md").is_file())
         self.assertFalse((self.home / ".codex/skills/grilling").exists())
         self.assertTrue((self.home / ".codex/skills/gerente/SKILL.md").is_file())
         config.write_text(config.read_text().replace("true", "false"))
@@ -114,7 +105,7 @@ class InstallTests(unittest.TestCase):
         self.assertTrue((self.home / ".codex/skills/grilling/SKILL.md").is_file())
         self.assertIn("allow_implicit_invocation: false",
                       (self.home / ".codex/skills/teach/agents/openai.yaml").read_text())
-        self.assertIn("Nenhum arquivo alterado", self.cli("codex", "opencode"))
+        self.assertIn("Nenhum arquivo alterado", self.cli("codex"))
 
     def test_unknown_shell_function_is_preserved(self):
         zsh = self.fixture(".zshenv", "function codex { echo local; }\n")
