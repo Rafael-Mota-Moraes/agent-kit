@@ -111,3 +111,106 @@ class UsageTests(unittest.TestCase):
         tray.xapp_icon.set_visible.assert_called_once_with(False)
         watch.call_args.args[-1]()
         tray.xapp_icon.set_visible.assert_called_with(True)
+
+
+class PanelTests(unittest.TestCase):
+    def test_shortcuts_and_service_notices(self):
+        import shutil
+        import tempfile
+        import time
+
+        if not shutil.which("broadwayd"):
+            self.skipTest("Requer GTK Broadway")
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            env = dict(PATH="/usr/bin:/bin", HOME=tmp, XDG_RUNTIME_DIR=tmp,
+                       GDK_BACKEND="broadway", BROADWAY_DISPLAY=":89")
+            icons = home / ".local/share/agent-kit/icons"
+            icons.mkdir(parents=True)
+            runtime = Path(indicator.__file__).parent
+            shutil.copy(runtime / "robot.svg", icons / "agent-kit-attention.svg")
+            shutil.copy(runtime / "robot.svg", icons / "agent-kit-ready.svg")
+            shutil.copy(runtime / "indicator.css", icons)
+            with subprocess.Popen(["broadwayd", "-u", str(home / "web"), ":89"], env=env) as daemon:
+                try:
+                    for _ in range(100):
+                        if (home / "broadway90.socket").exists():
+                            break
+                        time.sleep(.02)
+                    subprocess.run(["/usr/bin/python3", "-B", "-c", """
+from unittest.mock import Mock, patch
+import indicator, chat_window as chat, gi
+gi.require_version('XApp', '1.0')
+from gi.repository import Gtk, GLib, XApp
+data = dict(records=4, active=1, pending=0, notices=1, invalid=0, last_backup=0)
+def run(app, argv):
+    app.register(None)
+    app.activate()
+    tray = app.indicator
+    tray.render(data)
+    icon.set_primary_menu.assert_not_called()
+    icon.set_secondary_menu.assert_not_called()
+    toggle = next(c.args[1] for c in icon.connect.call_args_list if c.args[0] == 'button-release-event')
+    toggle(icon, 500, 500, 1, 0, Gtk.PositionType.BOTTOM)
+    assert tray.panel.get_visible() and Gtk.grab_get_current() is None
+    screen = tray.panel.get_screen()
+    rounded = screen.is_composited() and screen.get_rgba_visual() is not None
+    assert tray.panel.get_style_context().has_class('rounded') == rounded
+    if rounded:
+        assert tray.panel.get_visual() == screen.get_rgba_visual()
+    assert tray.header.get_sensitive()
+    with patch.object(GLib, 'spawn_async') as spawn:
+        tray.header.clicked()
+        assert '--avisos' in spawn.call_args.args[0]
+        assert not tray.panel.get_visible()
+    return 0
+icon = Mock()
+with patch.object(XApp, 'StatusIcon', return_value=icon), patch.object(Gtk.Application, 'run', run), \\
+        patch.object(indicator, 'snapshot', return_value=data):
+    indicator.main()
+
+seen = []
+def request(session, op='hook', **kw):
+    if op == 'status':
+        return data
+    if op == 'inbox':
+        return None if seen else [dict(id='abc', kind='proposal', text='Ideia <teste>',
+                                       at='2026-12-21T14:22:03Z')]
+    if op == 'ack':
+        seen.append(kw['id'])
+        return 'ok'
+    assert op == 'hook'
+def visit(widget):
+    yield widget
+    if isinstance(widget, Gtk.Container):
+        for child in widget.get_children():
+            yield from visit(child)
+def inspect():
+    for window in Gtk.Window.list_toplevels():
+        if isinstance(window, Gtk.Dialog) and window.get_visible():
+            widgets = list(visit(window))
+            labels = [w.get_text() for w in widgets if isinstance(w, Gtk.Label)]
+            if 'Ideia <teste>' in labels and not seen:
+                assert 'Proposta' in labels and '1' in labels
+                assert any('2026 · ' in text for text in labels)
+                assert window.get_header_bar().get_show_close_button()
+                next(w for w in widgets if isinstance(w, Gtk.Button)
+                     and w.get_accessible().get_name() == 'Marcar como lido').clicked()
+            if 'Nenhum aviso pendente.' in labels:
+                assert 'Tudo em dia' in labels and 'Proposta' not in labels
+                window.response(Gtk.ResponseType.CLOSE)
+                return False
+    return True
+window = chat.ChatWindow(None)
+window.new(True)
+assert not window.service_button.get_sensitive()
+window.new()
+assert window.service_button.get_sensitive()
+GLib.timeout_add(20, inspect)
+with patch.object(chat, 'request', request):
+    window.service_button.clicked()
+assert seen == ['abc']
+window.destroy()
+"""], env=env, cwd=runtime, timeout=10, check=True)
+                finally:
+                    daemon.terminate()

@@ -48,6 +48,12 @@ func hook(client string) error {
 	if reply.Error != "" {
 		text = "Agent Kit indisponível. Não presuma leitura ou gravação de memória."
 	}
+	if reply.Error == "" &&
+		(op == "start" || op == "prompt" && aboutCapabilities.MatchString(r.Text)) {
+		if report := inventory(r.Session, r.Cwd, client); report != "" {
+			text += "\n" + report
+		}
+	}
 	if (op == "start" || op == "prompt") && text != "" {
 		return json.NewEncoder(os.Stdout).Encode(object{"hookSpecificOutput": object{"hookEventName": name, "additionalContext": text}})
 	}

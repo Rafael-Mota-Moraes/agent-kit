@@ -21,6 +21,56 @@ PROPOSAL = {"summary": "Ajusta o tamanho.", "edits": [
 
 
 class WorkshopTests(unittest.TestCase):
+    def test_design_summary_passes_both_decoded_and_json_checks(self):
+        for summary in ("Redesenha a interface do Agent Kit.", "Desenha uma barra lateral.",
+                        "Muda o token de cor do botão.", "Atualiza o token de design."):
+            with self.subTest(summary=summary):
+                proposal = dict(PROPOSAL, summary=summary)
+                workshop.check_proposal(proposal, json.dumps(proposal))
+
+    def test_design_summary_with_credentials_is_still_blocked(self):
+        for label in ("senha ", "SENHA: ", "minhaSenha ", "db_senha ", "minhasenha=",
+                      "access_token ", "token=", '"token": ', "client_secret="):
+            with self.subTest(label=label), self.assertRaisesRegex(workshop.SensitiveProposal, "no resumo"):
+                proposal = dict(PROPOSAL, summary="Ajusta o avatar. " + label + "valor-ficticio")
+                workshop.check_proposal(proposal, json.dumps(proposal))
+
+    @patch.object(workshop, "snapshot", return_value=("base", FILES))
+    @patch.object(workshop, "instructions", return_value="pedido original")
+    @patch.object(workshop.shutil, "which", return_value="/usr/bin/bwrap")
+    @patch.object(workshop, "validate", return_value=2)
+    def test_blocked_suggestion_is_regenerated_without_replaying_content(self, validate, *_):
+        job = chat.Reply()
+        job.from_suggestion = True
+        messages = []
+        job.progress = messages.append
+        blocked = json.dumps(dict(PROPOSAL, summary="Troca o token de cor. senha=valor-ficticio"))
+        with patch.object(job, "propose", side_effect=[blocked, json.dumps(PROPOSAL)]) as ask:
+            report, patch_data = workshop.improve(job, None, None, "Atualize a interface")
+        self.assertEqual(ask.call_count, 2)
+        validate.assert_called_once()
+        self.assertIn("pedido original", ask.call_args.args[-1])
+        self.assertIn("no resumo", str(messages))
+        self.assertNotIn("valor-ficticio", str((messages, ask.call_args, report, patch_data)))
+
+    @patch.object(workshop, "snapshot", return_value=("base", FILES))
+    @patch.object(workshop, "instructions", return_value="pedido original")
+    @patch.object(workshop.shutil, "which", return_value="/usr/bin/bwrap")
+    @patch.object(workshop, "validate")
+    def test_repeated_sensitive_result_never_reaches_validation(self, validate, *_):
+        job = chat.Reply()
+        job.from_suggestion = True
+        messages = []
+        job.progress = messages.append
+        blocked = json.dumps(dict(PROPOSAL, tests=TESTS + "# senha=ficticia")).replace("senha", r"sen\u0068a")
+        with patch.object(job, "propose", return_value=blocked) as ask, self.assertRaisesRegex(
+                workshop.WorkshopError, "no teste") as error:
+            workshop.improve(job, None, None, "Atualize a interface")
+        self.assertEqual(ask.call_count, 2)
+        self.assertNotIn("ficticia", str((error.exception, messages, ask.call_args)))
+        self.assertIsNone(job.attachment)
+        validate.assert_not_called()
+
     def test_diff_preserves_original_and_adds_test(self):
         changed = workshop.changes(FILES, PROPOSAL)
         diff = workshop.patch_text(FILES, changed)
@@ -42,14 +92,57 @@ class WorkshopTests(unittest.TestCase):
 
     @patch.object(workshop, "snapshot", return_value=("a" * 40, FILES))
     @patch.object(workshop, "instructions", return_value="exemplo")
-    @patch.object(chat.Reply, "generate", return_value=json.dumps(PROPOSAL))
     @patch.object(workshop.shutil, "which", return_value="/usr/bin/bwrap")
-    @patch.object(workshop, "check", side_effect=[(False, 1), (False, 2)])
-    def test_report_does_not_claim_success_on_failure(self, *_):
-        answer, data = workshop.improve(chat.Reply(), "codex", "/bin", "teste")
-        self.assertIn("Suíte falhou", answer)
-        self.assertIn("Nenhuma alteração aplicada", answer)
-        self.assertIn(b"return 12", data)
+    @patch.object(chat.improvements, "manager")
+    @patch.object(chat.Reply, "generate", side_effect=chat.ChatError("Limite do Codex"))
+    def test_no_retry_after_provider_error(self, generate, *_):
+        with self.assertRaisesRegex(chat.ChatError, "Limite"):
+            workshop.improve(chat.Reply(), "codex", "/bin", "teste")
+        generate.assert_called_once()
+
+    def test_diagnostic_never_repeats_test_output(self):
+        output = ('  File "/kit/adapters/runtime/avatar.py", line 43, in method\n'
+                  '  File "/tmp/pessoal", line 999\nValueError: dados privados\n')
+        self.assertEqual(workshop.diagnostic(output, FILES), "ValueError em avatar.py, linha 43")
+
+    @unittest.skipUnless(Path("/usr/bin/bwrap").exists(), "Bubblewrap indisponível")
+    @patch.object(workshop, "snapshot", return_value=("a" * 40, FILES))
+    @patch.object(chat, "codex_path", return_value=("codex", "/bin"))
+    @patch.object(chat.improvements, "manager")
+    @patch.object(chat.Reply, "generate")
+    def test_repair_bad_mock_before_review(self, generate, manager, *_):
+        broken = TESTS.replace("        self.assertEqual", """        import os
+        from unittest.mock import MagicMock
+        system = MagicMock(wraps=os)
+        system.scandir.return_value.__enter__.return_value = []
+        self.assertEqual""")
+        generate.side_effect = [json.dumps(dict(PROPOSAL, tests=broken)), json.dumps(PROPOSAL)]
+        job = chat.Reply()
+        with patch.object(workshop, "instructions", return_value="exemplo"):
+            answer = job.improve("teste")
+        self.assertIn("Suíte passou", answer)
+        self.assertEqual(manager.call_count, 2)
+        self.assertIn("AttributeError", generate.call_args.args[-1])
+        self.assertIn("test_proposal.py", generate.call_args.args[-1])
+        self.assertNotIn(b"MagicMock", job.attachment[1])
+
+    @unittest.skipUnless(Path("/usr/bin/bwrap").exists(), "Bubblewrap indisponível")
+    @patch.object(workshop, "snapshot", return_value=("a" * 40, FILES))
+    @patch.object(workshop, "instructions", return_value="exemplo")
+    @patch.object(chat, "codex_path", return_value=("codex", "/bin"))
+    @patch.object(chat.improvements, "manager")
+    @patch.object(chat.Reply, "generate")
+    def test_bad_candidates_never_reach_review(self, generate, *_):
+        for tests in (TESTS.replace("12", "10"), TESTS.replace("12", "13"),
+                      TESTS.replace("        self.assertEqual", "        self.skipTest('pular')\n        self.assertEqual"),
+                      TESTS.replace("12", "12:")):
+            generate.reset_mock()
+            generate.return_value = json.dumps(dict(PROPOSAL, tests=tests))
+            job = chat.Reply()
+            with self.assertRaises(chat.ChatError):
+                job.improve("teste")
+            self.assertIsNone(job.attachment)
+            self.assertLessEqual(generate.call_count, 2)
 
     @unittest.skipUnless(Path("/usr/bin/bwrap").exists(), "Bubblewrap indisponível")
     def test_real_sandbox(self):
@@ -67,9 +160,11 @@ class WorkshopTests(unittest.TestCase):
             job = chat.Reply()
             old = {**FILES, workshop.NEW_TEST: TESTS + extra}
             try:
-                self.assertEqual(workshop.check(job, old, "test_*.py"), (False, 2))
+                result = workshop.check(job, old, "test_*.py")
+                self.assertFalse(result.passed)
+                self.assertEqual(result.count, 2)
             except workshop.WorkshopError:
                 self.skipTest("Namespaces do Bubblewrap indisponíveis no host")
             candidate = dict(old)
             candidate[MODULE] = workshop.changes(FILES, PROPOSAL)[MODULE]
-            self.assertEqual(workshop.check(job, candidate, "test_*.py"), (True, 2))
+            self.assertEqual(workshop.check(job, candidate, "test_*.py"), workshop.TestRun(True, 2))

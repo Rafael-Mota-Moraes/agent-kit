@@ -19,6 +19,7 @@ class Commands(unittest.TestCase):
             ("Aprovo a proposta 2", "aplicar"), ("Aprovar e aplicar a melhoria #2", "aplicar"),
             ("Por favor, rejeite a proposta 2.", "rejeitar"),
             ("Desfaça a melhoria duas", "reverter"),
+            ("Corrija a proposta 2", "ajustar"),
         ]:
             self.assertEqual(m.parse(text), (verb, None if verb == "listar" else 2, ""))
         self.assertEqual(m.parse("Ajuste a proposta 2: Altere a cor."), ("ajustar", 2, "Altere a cor."))
@@ -38,9 +39,12 @@ class Commands(unittest.TestCase):
                 chat.Reply().run("private", [], text, True)
 
     def test_no_paid_fallback(self):
-        with patch.dict(os.environ, OPENAI_API_KEY="dummy", CODEX_API_KEY="dummy"):
-            for key in ("OPENAI_API_KEY", "CODEX_API_KEY"):
-                self.assertNotIn(key, chat.worker_env("/bin"))
+        keys = ("OPENAI_API_KEY", "CODEX_API_KEY", "CODEX_ACCESS_TOKEN", "OPENAI_BASE_URL",
+                "AZURE_OPENAI_API_KEY", "OPENAI_API_BASE")
+        with patch.dict(os.environ, dict.fromkeys(keys, "dummy"), CODEX_HOME="/teste"):
+            env = chat.worker_env("/bin")
+            self.assertTrue(set(keys).isdisjoint(env))
+            self.assertEqual(env["CODEX_HOME"], "/teste")
         with TemporaryDirectory() as temp, patch.dict(os.environ, XDG_STATE_HOME=temp):
             with patch.object(m.subprocess, "check_output", return_value="reserve"):
                 with self.assertRaises(m.Error), m.manager(Path(temp), {}):
@@ -161,14 +165,14 @@ class Proposal(unittest.TestCase):
             self.source.write_text("outra edição")
             raise OSError()
 
-        with patch.object(w, "check", side_effect=[(False, 1), (True, 2)]):
+        with patch.object(w, "check", side_effect=[w.TestRun(False, 1), w.TestRun(True, 2)]):
             with self.assertRaisesRegex(m.Error, "conflitos"):
                 self.run_job(restart=change)
         self.assertEqual(self.source.read_text(), "outra edição")
         self.assertEqual(self.target.read_text(), self.files[self.name])
 
     def test_interruption_during_restart(self):
-        with patch.object(w, "check", side_effect=[(False, 1), (True, 2)]):
+        with patch.object(w, "check", side_effect=[w.TestRun(False, 1), w.TestRun(True, 2)]):
             with self.assertRaises(SystemExit):
                 self.run_job(restart=lambda: (_ for _ in ()).throw(SystemExit()))
         self.assertEqual(self.target.read_text(), self.changed[self.name])
@@ -178,10 +182,33 @@ class Proposal(unittest.TestCase):
         self.assertEqual(len(m.events(self.db, 1)), 2)
 
     def test_restore_on_failure(self):
-        for outcome in ([(True, 1)], [(False, 1), (False, 2)], [(False, 1), (True, 2)]):
+        for outcome in ([w.TestRun(True, 1)], [w.TestRun(False, 1), w.TestRun(False, 2)],
+                        [w.TestRun(False, 1), w.TestRun(True, 2)]):
             with patch.object(w, "check", side_effect=outcome), self.assertRaises(m.Error):
                 self.run_job(restart=lambda: (_ for _ in ()).throw(OSError()))
             self.original()
+
+    def test_never_write_before_suite_passes(self):
+        bad = self.diff.replace(b"return 12", b"return 13")
+        with self.db:
+            self.db.execute("UPDATE proposals SET patch=? WHERE id=1", (bad,))
+        self.item = m.get(self.db, 1)
+        with patch.object(m, "replace") as write, self.assertRaisesRegex(m.Error, "AssertionError"):
+            self.run_job()
+        write.assert_not_called()
+        self.assertFalse(self.db.execute("SELECT 1 FROM deployments").fetchone())
+        self.original()
+
+    def test_legacy_failed_proposal_can_only_be_revised_or_rejected(self):
+        with self.db:
+            self.db.execute("UPDATE proposals SET report='Suíte falhou em isolamento (54 testes).'")
+        self.item = m.get(self.db, 1)
+        with self.assertRaisesRegex(m.Error, "Corrigir"):
+            self.run_job()
+        self.assertFalse(self.messages)
+        self.assertIn("corrigir", m.revision(self.item, "corrigir"))
+        self.assertIn("Corrija", m.revision(self.item, ""))
+        m.reject(self.db, self.item)
 
     @unittest.skipUnless(Path("/usr/bin/bwrap").exists(), "Bubblewrap indisponível")
     def test_install_restart_and_undo(self):

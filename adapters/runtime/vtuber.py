@@ -394,7 +394,7 @@ class VTuber:
         automatic = Gtk.CheckButton(label="Ler novas respostas automaticamente")
         automatic.set_active(draft.automatic)
         body.add(automatic)
-        body.add(label("Usa a voz do chat e pode gerar custos na API. Não se aplica ao modo privado."))
+        body.add(label("Usa apenas a voz local, sem API. Não se aplica ao modo privado."))
         body.add(label("Clique no microfone para falar e na seta para enviar.\n"
                        "Arraste para mover. Clique duas vezes para abrir o chat.\n"
                        "Clique com o botão direito para configurar.\n"

@@ -138,7 +138,7 @@ func main() {
 
 const help = `agent-kit serve | doctor | status | refresh | checkpoint | backup | verify ARQUIVO
 agent-kit restore ARQUIVO CHAVE PASTA_NOVA
-agent-kit start | mode normal|private|isolated | session | active | inbox | ack ID
+agent-kit start | capabilities | mode normal|private|isolated | session | active | inbox | ack ID
 agent-kit remember TIPO TEXTO | search TEXTO | read ID | related ID | focus TAG...
 agent-kit handoff TEXTO | research ASSUNTO | propose TEXTO | queue | quota
 agent-kit claim TAREFA ARQUIVO... | release | mute PROJETO | unmute PROJETO
@@ -198,6 +198,13 @@ func execute(a []string) error {
 	}
 	r := kit.Request{Op: a[0], Text: strings.Join(a[1:], " "), Session: session, Cwd: cwd}
 	switch r.Op {
+	case "capabilities":
+		value := inventory(session, cwd, "terminal")
+		if value == "" {
+			return errors.New("inventário requer sessão normal ativa")
+		}
+		fmt.Println(value)
+		return nil
 	case "request":
 		r = kit.Request{Session: session, Cwd: cwd}
 		if err := json.NewDecoder(os.Stdin).Decode(&r); err != nil {

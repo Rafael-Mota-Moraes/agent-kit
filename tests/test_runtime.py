@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -37,6 +38,23 @@ class RuntimeTests(unittest.TestCase):
             timeout=180,
         ).stdout
 
+    def test_background_worker_requires_chatgpt(self):
+        cli = self.home / "codex"
+        cli.write_text("""#!/usr/bin/python3
+import json, sys
+from pathlib import Path
+Path("result.json").write_text(json.dumps(sys.argv[1:]))
+""")
+        cli.chmod(0o700)
+        self.env["PATH"] = str(self.home) + os.pathsep + self.env["PATH"]
+        for kind in ("research", "reflect", "review"):
+            args = json.loads(self.cli("python3", ROOT / "adapters/runtime/codex-worker.py", "modelo",
+                                      data=json.dumps({"task": kind})))
+            self.assertEqual(args[:2], ["--no-daemon", "exec"])
+            self.assertIn('forced_login_method="chatgpt"', args)
+            self.assertIn("--ignore-user-config", args)
+            self.assertEqual(args[-3:], ["--model", "modelo", "-"])
+
     def test_lifecycle(self):
         codex = self.home / ".codex"
         codex.mkdir()
@@ -51,7 +69,7 @@ class RuntimeTests(unittest.TestCase):
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
         for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
-                     "desktop.py", "workshop.py", "improvements.py", "identity.md"):
+                     "desktop.py", "workshop.py", "improvements.py", "goals.py", "capabilities.py", "insights.py", "background.py", "conversation.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
@@ -131,6 +149,95 @@ answer, _ = chat.Reply().run("chat-teste", [], "/aprender Prefiro parágrafos br
 assert "Guardei" in answer
 assert "Prefiro parágrafos breves" in chat.memory("chat-novo", "Olá!", False)
 """)
+            self.cli(self.bin, "start")
+            first = self.cli(self.bin, "capabilities")
+            self.assertIn("terminal-", first)
+            self.assertNotIn(str(self.home), first)
+            n = json.loads(self.cli(self.bin, "status"))["records"]
+            self.assertEqual(first, self.cli(self.bin, "capabilities"))
+            self.assertEqual(json.loads(self.cli(self.bin, "status"))["records"], n)
+            self.assertNotIn("Inventário local", hook("claude", "SessionStart"))
+            skill = codex / "skills/tdd/SKILL.md"
+            self.assertTrue(skill.is_file())
+            report = hook("codex", "SessionStart")
+            self.assertIn("Inventário local codex-", report)
+            self.assertIn("skill/tdd rev-", report)
+            hook("claude", "UserPromptSubmit", "modo normal")
+            self.assertIn("Inventário local claude-", hook("claude", "SessionStart"))
+            self.cli("python3", "-B", "-c", f"""
+import sys
+sys.path.insert(0, {str(chat)!r})
+import chat, goals, capabilities, insights, workshop
+history = chat.History(chat.DATA / "conversations")
+db = history.db
+env = capabilities.environment(chat.DATA)
+gid = goals.create(db, "Revise a margem do avatar", env, consent=True)
+goals.control(db, gid, "pausar", env)
+assert chat.maintenance("chat-teste", chat.Reply(), private=False) == ""
+assert db.execute("SELECT count(*) FROM projections").fetchone()[0] >= 2
+assert "Pausado" in str(chat.request("chat-teste", "search", text="margem"))
+chat.observe("foto", "falha")
+chat.maintenance("chat-teste", chat.Reply(), private=False)
+assert "falha" in str(chat.request("chat-teste", "search", text="Capacidades"))
+import json
+chat.request("chat-teste", "remember", kind="experience", text="Atenuar o brilho do ensaio")
+for question, value in [("O que aprendeu recentemente?", "Atenuar o brilho do ensaio"),
+                        ("Quais são os objetivos ativos?", "Revise a margem do avatar")]:
+    context = chat.memory("chat-teste", question, False, chat.conversation.topics(question))
+    message = chat.prompt(context, [], question, False)
+    assert value in message
+    assert "Prefiro parágrafos breves" in message
+info = json.loads(chat.diagnostics(context))
+assert info["reiniciar chat"] is False and info["reiniciar serviço"] is False
+assert info["chat instalado"] == info["repositório"]
+assert "inventário local" in info["prévia sem envio"]["campos"]
+assert "Atenuar" not in str(info)
+
+rev, files = workshop.snapshot()
+assert workshop.check(chat.Reply(), files, "test_*.py").passed
+""")
+            # O processo de origem termina. A fila usa o serviço real de teste e um CLI local sintético.
+            self.cli("python3", "-B", "-c", f"""
+import sys
+sys.path.insert(0, {str(chat)!r})
+import chat, goals, capabilities
+session = "chat-" + "b"*32
+chat.request(session, event="start")
+history = chat.History(chat.DATA / "conversations")
+goals.create(history.db, "Adicionar função exemplo ao avatar", capabilities.environment(chat.DATA),
+             consent=True, background_session=session)
+history.db.close()
+""")
+            fake = self.home / "codex"
+            fake.write_text("""#!/usr/bin/python3
+import json, sys
+message = sys.stdin.read()
+if "Decomponha" in message:
+    answer = dict(steps=[dict(title="Exemplo", acceptance="Retorna 7", refs=[1], deps=[], priority=1, risk="baixo")])
+else:
+    answer = dict(summary="Exemplo", edits=[dict(file="adapters/runtime/avatar.py",
+        before="from array import array",
+        after="from array import array\\n\\ndef exemplo():\\n    return 7\\n")],
+        tests="import unittest\\nfrom adapters.runtime import avatar\\nclass Test(unittest.TestCase):\\n"
+              "    def test_exemplo(self): self.assertEqual(avatar.exemplo(), 7)\\n")
+print(json.dumps(dict(type="item.completed",item=dict(type="agent_message",text=json.dumps(answer)))))
+""")
+            fake.chmod(0o700)
+            self.env["PATH"] = str(self.home) + ":/usr/bin:/bin"
+            meter = chat.parent / "bridge/meter.py"
+            old_meter = meter.read_bytes()
+            try:
+                meter.write_text("print('codex')")
+                for _ in range(2):
+                    self.cli("/usr/bin/python3", "-sB", chat / "background.py")
+                with sqlite3.connect(chat.parent / "conversations/history.sqlite") as db:
+                    self.assertEqual(db.execute("SELECT state FROM goals WHERE id=2").fetchone(),
+                                     ("Aguardando aprovação",))
+                    self.assertEqual(db.execute("SELECT count(*) FROM proposals").fetchone()[0], 1)
+                    self.assertEqual(db.execute("SELECT count(*) FROM deployments").fetchone()[0], 0)
+            finally:
+                meter.write_bytes(old_meter)
+                self.env["PATH"] = os.environ["PATH"]
             for path in runtime.rglob("*"):
                 if path.is_file():
                     self.assertFalse(b"NUNCA_PERSISTIR" in path.read_bytes(), str(path))
@@ -142,7 +249,7 @@ assert "Prefiro parágrafos breves" in chat.memory("chat-novo", "Olá!", False)
         profile.write_text("perfil local de teste")
         self.cli(ROOT / "install.sh", "--remove-runtime", data="s\n")
         self.assertEqual(profile.read_text(), "perfil local de teste")
-        for name in ("source.txt", "desktop.py", "workshop.py"):
+        for name in ("source.txt", "desktop.py", "workshop.py", "insights.py", "goals.py", "capabilities.py", "background.py", "conversation.py"):
             self.assertFalse((chat / name).exists())
         self.assertFalse((chat / "avatar.py").exists())
         self.assertFalse((chat / "vtuber.py").exists())

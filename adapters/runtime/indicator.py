@@ -118,47 +118,70 @@ def main():
                 pass
         return styled(symbol("applications-science"), "link")
 
+    def panel_button(run, name):
+        item = styled(Gtk.Button(), name)
+
+        def clicked(widget):
+            widget.get_toplevel().hide()
+            run()
+
+        item.connect("clicked", clicked)
+        return item
+
     def action(icon, title, run, trailing=None):
-        item = styled(Gtk.MenuItem(), "action")
+        item = panel_button(run, "action")
         box = Gtk.Box(spacing=11)
         box.add(symbol(icon))
         box.add(label(title))
         if trailing:
             box.pack_end(trailing, False, False, 0)
         item.add(box)
-        item.connect("activate", lambda *_: run())
         return item
 
     class Indicator:
         def __init__(self):
             self.css_version = (ICONS / "indicator.css").stat().st_mtime_ns
             self.loading = False
-            self.menu = styled(Gtk.Menu(), "agent-kit")
-            self.menu.set_reserve_toggle_size(False)
+            # Gtk.Menu captura o teclado no X11 e bloqueia os atalhos do Cinnamon.
+            self.panel = styled(Gtk.Window(title="Agent Kit", decorated=False, resizable=False,
+                                           skip_taskbar_hint=True, skip_pager_hint=True), "agent-kit")
+            # O X11 precisa do canal alfa antes de criar a janela para compor os cantos.
+            screen = self.panel.get_screen()
+            visual = screen.get_rgba_visual()
+            if visual is not None and screen.is_composited():
+                self.panel.set_visual(visual)
+                styled(self.panel, "rounded")
+            self.panel.set_type_hint(Gdk.WindowTypeHint.UTILITY)
+            self.panel.set_keep_above(True)
+            self.panel.connect("delete-event", lambda window, *_: window.hide_on_delete())
+            self.panel.connect("key-press-event", self.key_press)
+            self.menu = column(0)
+            self.panel.add(self.menu)
             self.card = styled(column(14), "summary")
             self.card.set_size_request(338, -1)
-            header = Gtk.MenuItem(sensitive=False)
-            header.add(self.card)
-            self.menu.append(header)
+            self.header = panel_button(self.open_notices, "alerts")
+            self.header.get_accessible().set_name("Ver avisos do serviço")
+            self.header.add(self.card)
+            self.menu.add(self.header)
             chat = action("chat-message-new", "Conversar com o agente", self.open_chat,
                           symbol("go-next"))
-            self.menu.append(styled(chat, "chat-link"))
-            self.menu.append(action("face-smile", "Avatar flutuante",
+            self.menu.add(styled(chat, "chat-link"))
+            self.menu.add(action("face-smile", "Avatar flutuante",
                                     lambda: self.open_chat("--vtuber")))
             self.usage = None
             self.usage_card = column(13)
-            dashboard = styled(Gtk.MenuItem(), "usage")
+            dashboard = panel_button(lambda: self.usage_action("dashboard"), "usage")
             dashboard.add(self.usage_card)
-            dashboard.connect("activate", lambda *_: self.usage_action("dashboard"))
             terminal = action("utilities-terminal", "Abrir consumo no terminal",
                               lambda: self.usage_action("tui"))
             self.usage_items = (dashboard, terminal)
             for item in self.usage_items:
-                self.menu.append(item)
+                self.menu.add(item)
             self.timestamp = label("", "faint")
-            self.menu.append(action("view-refresh", "Atualizar agora", self.refresh_all, self.timestamp))
-            self.menu.append(styled(Gtk.SeparatorMenuItem(), "rule"))
-            self.menu.append(action("view-conceal", "Ocultar até o próximo login", app.quit))
+            self.menu.add(action("view-refresh", "Atualizar agora", self.refresh_all, self.timestamp))
+            self.menu.add(styled(Gtk.Separator(), "rule"))
+            self.menu.add(action("view-conceal", "Ocultar até o próximo login", app.quit))
+            self.menu.add(action("window-close", "Fechar painel", self.panel.hide))
             self.menu.show_all()
             for item in self.usage_items:
                 item.set_no_show_all(True)
@@ -167,11 +190,51 @@ def main():
                                self.usage_ready, self.usage_gone)
             self.icon = XApp.StatusIcon()
             self.icon.set_name("agent-kit")
-            self.icon.set_primary_menu(self.menu)
-            self.icon.set_secondary_menu(self.menu)
+            self.icon.connect("button-release-event", self.toggle)
             self.icon.set_visible(False)
             self.refresh()
             GLib.timeout_add_seconds(INTERVAL, self.refresh)
+            self.consumer = None
+            GLib.timeout_add_seconds(60, self.prepare)
+
+        def toggle(self, icon, x, y, button, timestamp, side):
+            if button not in (1, 3):
+                return False
+            if self.panel.get_visible():
+                self.panel.hide()
+                return True
+            area = self.panel.get_display().get_monitor_at_point(x, y).get_workarea()
+            size = self.panel.get_preferred_size()[1]
+            if side == Gtk.PositionType.BOTTOM:
+                y -= size.height
+            elif side == Gtk.PositionType.RIGHT:
+                x -= size.width
+            x = max(area.x, min(x, area.x + area.width - size.width))
+            y = max(area.y, min(y, area.y + area.height - size.height))
+            self.panel.move(x, y)
+            self.panel.present_with_time(timestamp)
+            return True
+
+        def key_press(self, window, event):
+            if event.keyval == Gdk.KEY_Escape:
+                window.hide()
+                return True
+            return False
+
+        def open_notices(self):
+            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py"),
+                              "--avisos"])
+
+        def prepare(self):
+            script = ICONS.parent / "chat/background.py"
+            if script.is_file() and (self.consumer is None or self.consumer.poll() is not None):
+                try:
+                    self.consumer = subprocess.Popen(
+                        ["/usr/bin/python3", "-sB", script], stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    pass
+            return True
 
         def open_chat(self, *options):
             GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/improvements.py"),
@@ -277,6 +340,7 @@ def main():
                     kind = "caption" if key == "Último backup" else "notice"
                     info.add(line(label(key, kind), label(value, kind)))
                 self.card.add(info)
+            self.card.add(line(label("Ver avisos do serviço", "link"), styled(symbol("go-next"), "link")))
             self.timestamp.set_text(datetime.now().strftime("%H:%M:%S"))
             self.card.show_all()
             return False

@@ -23,7 +23,9 @@ class SettingsTests(unittest.TestCase):
         self.settings = voice.Settings(self.path)
 
     def test_activation_is_explicit_and_no_key_in_preferences(self):
-        self.assertTrue(self.settings.needs_setup())
+        self.assertFalse(self.settings.needs_setup())
+        self.assertEqual(self.settings.voice, "local")
+        self.assertIsNone(self.settings.reader(False))
         with self.assertRaises(voice.VoiceError):
             self.settings.apply("marin", voice.MODELS[0], "", False)
         self.settings.apply("shimmer", voice.MODELS[1], "simulada", False)
@@ -33,6 +35,14 @@ class SettingsTests(unittest.TestCase):
         self.assertTrue(restored.needs_setup())
         self.assertEqual(restored.voice, "shimmer")
         self.assertEqual(restored.model, voice.MODELS[1])
+
+    @patch.object(voice, "keyring")
+    def test_automatic_reading_is_always_local(self, keyring):
+        self.settings.apply("marin", voice.MODELS[0], "simulada", True)
+        keyring.reset_mock()
+        restored = voice.Settings(self.path)
+        self.assertIsNone(restored.reader(False, automatic=True))
+        keyring.assert_not_called()
 
     @patch.object(voice, "keyring")
     def test_private_and_local_bypass_remote_and_keyring(self, keyring):

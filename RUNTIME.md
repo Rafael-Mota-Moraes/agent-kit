@@ -80,8 +80,19 @@ indicam que a última consulta ficou sem resposta. Passe o mouse para
 ler o estado ou clique para conferir sessões, fila, registros e o último backup.
 O serviço pode estar disponível enquanto há tarefas aguardando cota ou ociosidade.
 
-O indicador consulta `agent-kit status` a cada 15 segundos. A consulta periódica
-não chama modelos nem exibe textos do palácio. Para investigar um alerta, execute
+O painel do robô deixa os atalhos de captura de tela disponíveis. Para fechá-lo,
+clique novamente no robô, pressione **Esc** com o painel em foco ou use **Fechar painel**.
+
+Clique em **Atenção** ou em **Ver avisos do serviço** para consultar os avisos
+sem iniciar uma conversa. No chat normal, use **Avisos do serviço** na barra
+lateral. A **Caixa de entrada** conta apenas notificações da janela. O serviço mostra
+até cinco avisos por vez. **Marcar como lido** retira o aviso da lista e mantém
+o registro e o estado da proposta. A indicação de atenção também pode sinalizar
+um alerta do serviço ou registros inválidos.
+
+O indicador consulta `agent-kit status` a cada 15 segundos. Essa consulta de estado
+não chama modelos nem exibe textos do palácio. A cada minuto, uma rotina separada
+pode preparar etapas com a janela fechada somente para objetivos com essa opção autorizada. Para investigar um alerta, execute
 `agent-kit doctor` ou consulte os avisos com `agent-kit inbox`.
 
 Requer o applet de status XApp e o Python do sistema com PyGObject, GTK 3 e
@@ -107,8 +118,10 @@ restaura o ícone do AI Usage Bar enquanto o painel estiver em execução.
 Clique no robô e escolha **Conversar com o agente**. A janela abre fora de
 projetos e volta ao primeiro plano se já estiver aberta. Use **Enter** para
 enviar, **Shift + Enter** para pular linha e o botão de parar para interromper
-a resposta. Abrir a janela não gasta cota. As respostas de IA usam o Codex CLI
-instalado e autenticado na conta Linux e requerem o serviço local ativo.
+a resposta. Abrir a janela pode retomar objetivos com preparação autorizada e consumir cota. Conversas, imagens, melhorias e
+tarefas de memória pelo Codex usam o CLI com login ChatGPT e sem alternativa
+por chave de API. O chat requer o serviço local ativo. Confira a franquia do
+plano e eventuais [créditos adicionais do Codex](https://help.openai.com/en/articles/12642688).
 
 - **Nova conversa** inicia um assunto. Em **Recentes**, clique no título para
   retomar uma conversa. O Kit consulta memórias e recebe os eventos da pergunta
@@ -128,7 +141,9 @@ para ouvi-la em português do Brasil. Clique de novo para parar. Outra leitura,
 um novo envio, a troca de conversa ou o fechamento da janela interrompem a
 fala. As vozes são geradas por IA e o chat não grava o áudio.
 
-Em **Voz · Marin** na barra lateral, escolha o modo de leitura.
+Em **Voz** na barra lateral, escolha o modo de leitura manual.
+O padrão é **Local**. O microfone e a leitura automática usam processamento
+local mesmo se você escolher uma voz online para o botão de ouvir.
 
 - **OpenAI** oferece Marin, Coral e Shimmer com GPT Realtime 2.1 mini ou GPT
   Realtime 2.1. Cada clique para ouvir envia a resposta escolhida, sem anexar
@@ -181,7 +196,7 @@ presentes nas respostas ou nas memórias.
 | Solicitar o fechamento | Feche o Firefox | `/fechar Firefox` |
 | Pesquisar no navegador | Pesquise no Google trilhas em Minas Gerais | `/google trilhas em Minas Gerais` |
 | Registrar uma correção | Aprenda que prefiro respostas curtas | `/aprender Prefiro respostas curtas` |
-| Preparar uma proposta | Melhore seu código para corrigir o contador do microfone | `/melhorar corrigir o contador do microfone` |
+| Preparar uma proposta | Use o autoaprimoramento para corrigir o contador do microfone | `/melhorar corrigir o contador do microfone` |
 
 **Fotos.** O Kit envia a descrição à geração de imagens do Codex CLI. O pedido
 de geração não inclui histórico, memórias ou imagens do avatar. A geração
@@ -205,10 +220,105 @@ posteriores.
 compartilhada do Kit. Ela pode ser recuperada em conversas futuras. Não
 inclua segredos. A preferência não altera permissões nem treina o modelo.
 
+### Objetivos supervisionados
+
+Em uma conversa normal, diga “Quero que você melhore o avatar. Ajuste o tamanho e acrescente uma margem”.
+Para qualquer formulação, diga “Mostre as propostas” e use **Objetivos e avaliação → Novo objetivo**. Escolha **Autorizar etapas**
+depois de conferir o escopo. **Conversar** envia como mensagem comum. **Só uma proposta** conserva
+o fluxo manual. **Retomar pedido** recupera o texto da proposta selecionada para revisão no editor.
+Propostas antigas continuam no histórico sem iniciar trabalho por conta própria.
+
+- A autorização vale para o objetivo neste ambiente por sete dias, com até 48 consultas reservadas
+  ao Codex. A janela normal agenda trabalho na abertura e a cada minuto. Ao entrar no privado,
+  a preparação é interrompida. Por padrão, fechar a janela suspende o trabalho até reabrir.
+- Para que o Kit retome o trabalho com a janela fechada, marque **Continuar pelo indicador**
+  ao autorizar o objetivo ou ao retomá-lo. A opção começa desmarcada em cada autorização.
+  O indicador do Cinnamon precisa estar em execução na versão atual. Ao abrir qualquer
+  janela do chat, o indicador cede a vez. Não é necessário ativar o provedor de reflexão.
+  Ocultar o indicador até o próximo login encerra o processo do indicador.
+  Após a atualização, a nova versão entra em uso na próxima abertura do chat
+  e no próximo início do indicador, normalmente no login.
+- O plano tem até 20 etapas. Cada uma indica linhas do pedido, dependências, prioridade,
+  riscos e critérios. Abra **Objetivos e avaliação** para acompanhar a revisão, pausar, cancelar ou
+  retomar. Retomar renova a autorização de preparação. Cancelar rejeita o que estiver pendente
+  e conserva o histórico e o que já foi instalado.
+- **Ver proposta** abre a versão mais recente. Confirme cada aplicação ou reversão após ler o diff.
+  A revisão após a aplicação compara novamente o pedido, o código e os testes da etapa.
+  Rejeitar ou reverter pausa a sequência. A opção antiga de continuar uma única vez permanece
+  para propostas avulsas. A fila não aplica, reverte, publica ou altera a identidade.
+- O chat bloqueia o objetivo em caso de limite, falha persistente ou impedimento. Consulte o
+  último evento. A oficina pode corrigir um teste reprovado uma vez por preparação. Uma etapa
+  tem no máximo três tentativas por autorização. As etapas independentes podem avançar mesmo
+  que uma delas esgote as tentativas. Falhas de cota ou login exigem atenção.
+- O histórico de objetivos e de alterações fica em `conversations/history.sqlite`, separado dos
+  backups do Palácio. Excluir uma conversa não exclui objetivos. O Palácio recebe sínteses de
+  estado, experiências, métricas e observações. A fila usa apenas o consentimento local e as
+  decisões do painel. Não inclua segredos nos pedidos ou no código.
+
+### Capacidades e avaliação
+
+Pergunte “O que você consegue fazer agora?”, “Quais melhorias foram aplicadas?” ou “Em que precisa melhorar?”.
+O chat normal inclui um resumo operacional e seleciona detalhes conforme a pergunta. Essas mensagens
+usam o provedor de conversa. A seleção pode incluir recortes de experiências, preferências, requisitos,
+descrições de objetivos e resumos de propostas, além dos indicadores locais. Não inclua segredos nesses
+campos. A consulta usa o serviço e o banco local. Nenhuma ferramenta de execução foi liberada ao modelo.
+
+Para inspecionar localmente, use o botão **+** e **Diagnóstico local do chat** ou escreva
+`/diagnostico`. O resultado compara o código carregado, a instalação e o repositório, mostra quando o
+inventário foi atualizado e lista os campos e o tamanho da última chamada normal desde a abertura.
+A prévia é uma simulação local. Não contém mensagens ou memórias. Para conferir os dados de uma seção,
+use `/estado`, `/estado capacidades`, `/estado objetivos`, `/estado melhorias`, `/estado memória`,
+`/estado ambientes` ou `/estado métricas`. Essas consultas abrem uma janela local, sem CLI de inferência,
+voz automática ou registro no histórico de turnos. A leitura de capacidades usa a última descoberta.
+“Como estão os objetivos?” e “Inventário” também têm respostas locais no chat.
+
+Com uma janela normal aberta, o comando abaixo consulta o processo residente.
+
+```sh
+/usr/bin/python3 -B ~/.local/share/agent-kit/chat/chat_window.py --diagnostico
+```
+
+O diagnóstico compara impressões SHA-256 abreviadas, com valores nulos quando não há medição.
+Se a instalação diferir da origem, confira a prévia do instalador. Se o código carregado diferir
+do instalado, feche e reabra a janela ou reinicie o serviço indicado. Alterações no processo
+do indicador requerem reinício separado. Veja [matriz e limites](INTEGRACAO_CHAT.md).
+
+A opção **Capacidades, indicadores e oportunidades** fica no seletor
+de **Objetivos e avaliação**. Use **Correta** ou **Incorreta** nas respostas sobre capacidades
+e **Ajudou** ou **Não ajudou** nas propostas aplicadas. As métricas de opinião dependem dessas avaliações.
+
+O painel compara os sucessos observados antes e depois das aplicações e reversões, por recurso.
+A janela de cada lado vai até sete dias ou até a alteração vizinha. Para sinalizar variações,
+exige pelo menos cinco resultados definitivos de cada lado e diferença mínima de 20 pontos
+percentuais. Uma associação temporal não demonstra causalidade. O Kit conserva os eventos
+de uso por até 90 dias de histórico na limpeza periódica, com categoria, horário e resultado,
+sem argumentos nem conteúdo da ação. Pares de ações repetidos nos últimos 30 dias podem
+motivar uma sugestão de atalho. Sugestões não iniciam ações.
+
+A descoberta identifica arquivos e dependências locais sem abrir dispositivos, acionar o provedor ou testar
+credenciais. Uma revisão `rev-` é uma impressão de metadados do arquivo. O nome do programa e a existência
+de um arquivo não comprovam acesso. Resultados de execução expiram em 24 horas. Sucesso anterior,
+autorização, descoberta e operação parcial aparecem separadamente. O chat privado não consulta o
+inventário operacional e não inicia objetivos. O modo isolado continua reservado aos clientes compatíveis.
+
+No terminal com sessão normal do Kit, use `agent-kit capabilities`. Os hooks de início e de perguntas
+sobre capacidades também consultam o ambiente do cliente. A lista de arquivos é limitada. A detecção
+conta declarações simples de servidores MCP em config.toml, arquivos de habilidades e modelos de
+voz locais e interfaces de áudio e vídeo do Linux. Opções de modelo remoto não provam acesso.
+Pergunte “Quais capacidades existem em outros ambientes?” para consultar observações recentes do Palácio,
+limitadas aos registros devolvidos pela busca. Nenhum desses registros autoriza ações.
+
 ### Melhorias no próprio chat
 
-Abra **Melhorias** na barra lateral de uma conversa normal ou diga “abra o
-painel de melhorias”. Escolha uma proposta pelo número para ver as alterações, os testes
+Durante a implementação, o **Log da implementação** abre na conversa e mostra
+o tempo decorrido e os horários de cada etapa. Ele registra o preparo, os
+testes, as tentativas de correção, o backup e a instalação conforme acontecem.
+Ao terminar, expanda o log junto à resposta para rever as etapas, inclusive
+depois do reinício. Os registros ficam no histórico local, separados das
+mensagens enviadas ao modelo, e são removidos ao excluir a conversa.
+
+Para consultar o histórico, diga “Mostre as propostas” em uma conversa normal.
+Escolha uma proposta pelo número para ver as alterações, os testes
 e as decisões anteriores. O painel recupera os anexos antigos sem modificar
 as conversas. O registro das propostas, inclusive pedidos e backups, permanece
 no SQLite privado mesmo se você apagar a conversa.
@@ -222,7 +332,10 @@ no SQLite privado mesmo se você apagar a conversa.
 | Instalar | Aplique a proposta número três |
 | Desfazer | Reverta a proposta 3 |
 
-**Solicitar ajustes** abre um rascunho para você completar. A revisão recebe
+**Revisar alterações** abre a proposta no painel. Se uma proposta antiga
+falhou nos testes, use **Corrigir** ou diga “Corrija a proposta 4” para
+gerar outra versão com o Codex. **Solicitar ajustes** abre um rascunho
+para você completar. A revisão recebe
 outro número e exige nova aprovação. **Aprovar e aplicar** e **Reverter** pedem
 confirmação. Por texto ou voz, repita a frase indicada pelo chat em até dois
 minutos, por exemplo “Confirmo aplicar a proposta três”. A confirmação vale
@@ -231,8 +344,30 @@ a troca de conversa cancela o pedido. Se o reconhecimento errar, use **Revisar**
 para conferir a transcrição antes de enviar. Revise o teste e o código antes
 de aprovar. O código instalado executará com as permissões do seu usuário.
 
-**Preparação.** Use `/melhorar` para pedir a identificação de uma falha ou
-acrescente um objetivo. O gerente verifica o login ChatGPT, a cota do Codex
+**Implementar com um clique.** Nas conversas normais, a mesma chamada que
+gera a resposta indica se ela propõe uma mudança concreta no Kit. Essa indicação
+fica separada do texto e controla a exibição de **Implementar** ao lado do áudio.
+Respostas antigas sem essa informação usam o marcador de sugestão anterior.
+O conteúdo da resposta, por si só, nunca inicia uma implementação.
+O clique autoriza preparar, testar e instalar uma mudança para a sugestão
+escolhida. A pergunta e a resposta correspondentes seguem para o Codex.
+Se faltar uma decisão, responda à pergunta que aparece na conversa. O Kit usa
+até duas consultas, incluindo o esclarecimento ou a correção de um teste.
+É possível interromper a preparação antes da instalação.
+
+Depois dos testes, o Kit confere a versão, salva o backup, instala e reinicia
+o chat automaticamente. A conversa e o texto não enviado voltam à janela.
+Confira o resultado na conversa e o histórico de propostas, onde também
+é possível reverter. Uma falha ou um conflito interrompe o fluxo. O clique
+não autoriza outras propostas, etapas futuras nem mudanças em segundo plano.
+
+**Preparação por texto ou voz.** Também é possível dizer “Implementa uma melhoria pra gente
+acompanhar isso então” ou “Pode implementar isso?” depois de uma sugestão.
+Confira na janela de confirmação a pergunta e a resposta anteriores que vão
+acompanhar o pedido. O Kit ignora comandos de gestão de propostas ao buscar esse
+contexto. Escolha **Só uma proposta**, **Autorizar etapas** ou **Conversar**.
+Cancelar preserva o texto no editor. O atalho `/melhorar` é opcional.
+O gerente verifica o login ChatGPT, a cota do Codex
 e as vagas de delegação. O trabalho usa uma vaga Codex por vez, exige pelo
 menos 10% de folga nas janelas medidas e não recorre à API paga. O Codex CLI
 recebe o objetivo e os módulos instalados de chat, avatar, voz, microfone e
@@ -240,16 +375,29 @@ estilo. Para ajustes, recebe também o pedido anterior e o patch. A geração
 não inclui o perfil nem outras conversas. O Kit confere os arquivos contra
 o manifesto e a pasta de origem registrada em `chat/source.txt`.
 
+Se o filtro sinalizar uma possível credencial, o Kit descarta a proposta.
+No fluxo do botão, se ainda houver uma tentativa, o Kit pede outra versão
+sem reenviar o conteúdo bloqueado. O log identifica a parte sinalizada sem
+exibir o trecho. Se a preparação falhar, **Tentar novamente** recupera a
+sugestão selecionada, inclusive depois de reabrir a conversa.
+
+Se a edição não encaixar ou a validação reprovar a mudança, o Kit tenta
+corrigir uma vez. A segunda geração passa pela mesma verificação de cota
+e recebe a tentativa anterior e um diagnóstico limitado, sem o log dos testes.
+Se a correção falhar, o pedido volta ao editor. Só propostas validadas chegam
+à aprovação.
+
 **Instalação.** O Kit aceita apenas alterações nos módulos permitidos e um
 teste de regressão. O teste deve falhar na base e passar com a mudança.
 O Bubblewrap executa a suíte do chat em cópia somente leitura, sem rede
 nem acesso à pasta pessoal. Requer Linux, Python 3, `ps` e `bwrap` com
-namespaces. A versão aprovada é gravada no repositório, com um teste por
+namespaces. A aplicação e a reversão testam a cópia antes de gravar qualquer
+arquivo. A versão aprovada é gravada no repositório, com um teste por
 número, sem commit ou push. A instalação atualiza só os arquivos afetados
 e o manifesto. A conversa volta na nova janela. O indicador recarrega o
 estilo na atualização seguinte.
 
-Se um teste, a instalação ou a inicialização falhar, o Kit restaura o backup.
+Se a instalação ou a inicialização falhar, o Kit restaura o backup.
 Após interrupção forçada, abra o chat pelo indicador para concluir a
 recuperação. Edições divergentes são preservadas. Quando duas propostas
 mudam o mesmo arquivo, reverta primeiro a mais recente. Use **Solicitar
@@ -306,8 +454,8 @@ transparente.
   A animação funciona sem câmera ou microfone. Para ditar diretamente no
   campo de texto do chat, clique com o botão do meio no avatar.
 - **Ler novas respostas automaticamente** começa desligado. Quando ativado,
-  funciona com a voz já configurada nas conversas normais e pode gerar custos
-  na API da OpenAI. Nas privadas, a leitura continua local e manual.
+  usa apenas a voz local nas conversas normais. Nas privadas, a leitura
+  continua local e manual.
 
 As imagens são reduzidas para até 960 pixels no lado maior, sem caminho de
 origem. As cópias e os ajustes ficam no arquivo privado

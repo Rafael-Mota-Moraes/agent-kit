@@ -13,6 +13,19 @@ from adapters.runtime import chat
 
 
 class HistoryTests(unittest.TestCase):
+    def test_logs_stay_local_and_follow_their_conversation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            history = chat.History(Path(tmp))
+            self.addCleanup(history.db.close)
+            history.append("a", "oi", "oi")
+            history.append("a", "implemente", "feito", log="10:20:01   Testes passaram")
+            history.append("b", "olá", "olá", log="senha: fictícia")
+            self.assertEqual(history.logs("a"), {1: "10:20:01   Testes passaram"})
+            self.assertEqual(history.logs("b"), {})
+            self.assertNotIn("Testes passaram", str(history.turns("a")))
+            history.remove("a")
+            self.assertEqual(history.db.execute("SELECT count(*) FROM improvement_logs").fetchone()[0], 0)
+
     def test_resume_order_remove_and_permissions(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "chat"
@@ -78,6 +91,8 @@ class ReplyTests(unittest.TestCase):
         args = popen.call_args.args[0]
         self.assertNotIn("privado", args)
         self.assertIn("--ephemeral", args)
+        self.assertIn("--no-daemon", args)
+        self.assertIn('forced_login_method="chatgpt"', args)
         self.assertIn("--ignore-user-config", args)
         self.assertIn("read-only", args)
         self.assertIn("hooks", args)
@@ -201,12 +216,87 @@ class SpeechTests(unittest.TestCase):
 
 
 class FeatureTests(unittest.TestCase):
+    def setUp(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.object(chat, "DATA", Path(data)))
+
     def test_explicit_actions(self):
         for text in ("Gere uma foto do mar", "Cria uma imagem de café", "/foto robô", "Pode gerar uma foto?"):
             self.assertEqual(chat.action(text), "foto")
         self.assertEqual(chat.action("Aprenda que gosto de café."), "aprender")
         self.assertEqual(chat.action("Melhore seu código para reconhecer X."), "melhorar")
         self.assertEqual(chat.action("Você consegue gerar imagens?"), "chat")
+
+    def test_natural_requests_open_improvement_consent(self):
+        for text in ("Implementa uma melhoria pra gente acompanhar isso então",
+                     "Implemente o Monitor de Aprendizado no painel Melhorias",
+                     "Pode implementar uma melhoria no chat?", "Pode implementar?",
+                     "Por favor, implementa essa ideia", "Pode implementar isso então?",
+                     "Adiciona um gráfico ao painel de melhorias"):
+            with self.subTest(text=text):
+                self.assertEqual(chat.action(text), "melhorar")
+        for text in ("Como implementar uma melhoria?", "Você consegue implementar isso?",
+                     "Não implementa isso", "Implemente uma função em Python", "Faz isso em inglês",
+                     "Ele pediu para usar /melhorar", "O que dá pra melhorar?"):
+            self.assertEqual(chat.action(text), "chat")
+        self.assertEqual(chat.action("Corrija a proposta 2"), "propostas")
+
+    def test_improvement_reference_previews_only_the_relevant_turn(self):
+        question = "Usa o autoaprimoramento pra implementar isso então"
+        self.assertEqual(chat.action(question), "melhorar")
+        turns = [("outro assunto", "ok"), ("Quero buscar arquivos", "Sugiro um filtro"),
+                 ("Rejeite a proposta 1", "Rejeitada")]
+        for text in (question, "Implementa uma melhoria pra gente acompanhar isso então",
+                     "Pode implementar isso?", "Pode implementar?"):
+            draft = chat.improvement_draft(text, turns)
+            self.assertIn("Quero buscar arquivos", draft)
+            self.assertIn("Sugiro um filtro", draft)
+            self.assertNotIn("outro assunto", draft)
+            self.assertNotIn("Rejeite", draft)
+            self.assertNotIn("/melhorar", draft)
+        for history in ([], [("algo", "senha: fictícia")], [("x" * chat.LIMIT, "ok")]):
+            with self.assertRaises(chat.ChatError):
+                chat.improvement_draft(question, history)
+        self.assertIsNone(chat.improvement_draft("Use o autoaprimoramento para adicionar busca", []))
+        self.assertEqual(chat.action("Como funciona o autoaprimoramento?"), "chat")
+
+    def test_prompt_does_not_require_resubmission(self):
+        instructions = chat.prompt([], [], "E agora?", False).rsplit("\n", 1)[0]
+        self.assertIn("Não peça para usar /melhorar", instructions)
+        self.assertIn("Pode implementar isso", instructions)
+
+    def test_legacy_suggestions_do_not_require_specific_action_verbs(self):
+        for answer in ("Sugiro criar um Monitor de Aprendizado no painel Melhorias, mostrando...",
+                       "Sugiro redesenhar completamente a interface do Agent Kit.",
+                       "Minha sugestão é colocar um botão no chat.",
+                       "Resumo\n**Minha sugestão:** adicionar um gráfico.",
+                       "Proponho um filtro de busca.", "Sugestão de melhoria: alertas diários"):
+            self.assertTrue(chat.suggests_improvement(answer), answer)
+        for answer in ("Não sugiro criar nada.", "Posso explicar a proposta.",
+                       "Você já pediu uma melhoria.", "Proposta #3 aprovada.",
+                       "Não posso implementar isso.", "Use o botão + e selecione /melhorar."):
+            self.assertFalse(chat.suggests_improvement(answer), answer)
+
+    @patch.object(chat, "memory", return_value=[])
+    @patch.object(chat, "request")
+    @patch.object(chat, "codex_path", return_value=("codex", "/bin"))
+    def test_structured_suggestion_is_metadata_only(self, _, request, memory):
+        for answer, flag in (("Uma linha do tempo resolveria.", True),
+                             ("Hoje a fila está vazia. Podemos incluir um aviso.", True),
+                             ("Se quiser, posso corrigir o contador.", True),
+                             ("Sugiro criar um monitor.", False)):
+            reply = chat.Reply()
+            raw = json.dumps(dict(answer=answer, implementable=flag))
+            with patch.object(reply, "generate", return_value=raw) as generate, patch.object(reply, "improve") as improve:
+                self.assertEqual(reply.run("s", [], "Ideias?", False)[0], answer)
+                generate.assert_called_once()
+                self.assertIs(generate.call_args.kwargs["schema"], chat.CHAT_SCHEMA)
+                improve.assert_not_called()
+            request.assert_called_with("s", event="stop", text=answer)
+            self.assertIs(chat.suggests_improvement(answer, reply.attachment), flag)
+        with patch.object(reply, "generate", return_value='{"answer":"texto","implementable":"false"}'):
+            with self.assertRaises(chat.ChatError):
+                reply.run("s", [], "Ideias?", False)
 
     def test_attachments_survive_reopening_and_follow_deletion(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -240,7 +330,8 @@ class FeatureTests(unittest.TestCase):
 
     @patch.object(chat, "memory")
     def test_no_private_actions(self, memory):
-        for command in ("/foto sol", "/melhorar", "/aprender algo"):
+        for command in ("/foto sol", "/melhorar", "Use o autoaprimoramento para isso", "/aprender algo",
+                        "Implementa uma melhoria pra gente acompanhar isso então"):
             with self.assertRaises(chat.ChatError):
                 chat.Reply().run("s", [], command, True)
         memory.assert_not_called()

@@ -13,7 +13,10 @@ if job["task"] not in ("reflect", "review", "research"):
 
 command = [
     "codex",
+    "--no-daemon",
     "exec",
+    "-c",
+    'forced_login_method="chatgpt"',
     "--ignore-user-config",
     "--no-subagents",
     "--ephemeral",
@@ -33,7 +36,7 @@ command = [
     "-",
 ]
 if len(sys.argv) > 1:
-    command[2:2] = ["--model", sys.argv[1]]
+    command[-1:-1] = ["--model", sys.argv[1]]
 subprocess.run(
     command,
     input=json.dumps(job).encode(),

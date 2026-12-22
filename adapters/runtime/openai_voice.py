@@ -44,7 +44,7 @@ class Settings:
     def __init__(self, path):
         self.path = path
         self.key = os.environ.pop("OPENAI_API_KEY", "")
-        self.voice, self.model = VOICES[0], MODELS[0]
+        self.voice, self.model = "local", MODELS[0]
         self.saved = False
         self.configured = False
         try:
@@ -76,10 +76,10 @@ class Settings:
         self.voice, self.model, self.configured = voice, model, True
 
     def needs_setup(self):
-        return not self.configured or (self.voice != "local" and not (self.key or self.saved))
+        return self.voice != "local" and not (self.configured and (self.key or self.saved))
 
-    def reader(self, private):
-        if private or self.voice == "local":
+    def reader(self, private, *, automatic=False):
+        if private or automatic or self.voice == "local":
             return None
         if self.saved and not self.key:
             self.key = keyring("read") or ""
