@@ -50,6 +50,15 @@ class IndicatorTests(unittest.TestCase):
 
 
 class UsageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from gi.repository import Gio, GLib
+        except ImportError:
+            cls.gi = None
+        else:
+            cls.gi = (Gio, GLib)
+
     def setUp(self):
         self.model = Mock()
         self.model.entry_vendor.side_effect = lambda entry: entry["id"]
@@ -65,12 +74,141 @@ class UsageTests(unittest.TestCase):
     def test_compact_report(self):
         entries = [
             {"id": "openai@perfil", "metric": {"percent": 0}, "stale": True},
+            {"id": "antigravity", "metric": {"percent": 2.3}},
             {"id": "other", "metric": {"percent": 25}},
             {"id": "other", "metric": {"value": "privado"}, "error": "privado"},
             {"id": "offline", "error": "privado"},
         ]
         self.assertEqual(self.usage["usage_rows"](entries), [
-            ("OpenAI", "0% usado · anterior"), ("Other", "25% usado")
+            ("OpenAI", "0% usado · anterior"), ("Google", "2.3% usado"), ("Other", "25% usado")
+        ])
+
+    def test_antigravity_entry_and_merge(self):
+        from datetime import datetime, timezone
+
+        now = datetime(2026, 12, 23, 17, 15, 0, tzinfo=timezone.utc)
+        payload = {
+            "status": "SUCCESS",
+            "command": {"name": "usage", "data": {"groups": [
+                {"name": "Gemini Models", "buckets": [
+                    {"window": "weekly", "remaining_fraction": 0.986, "reset_time": "2026-12-30T17:15:00Z"},
+                    {"window": "5h", "remaining_fraction": 0.977, "reset_time": "2026-12-23T22:15:00Z"},
+                    {"window": "bad", "remaining_fraction": True},
+                ]},
+                {"name": "Claude and GPT models", "buckets": [
+                    {"window": "weekly", "remaining_fraction": 1},
+                    {"window": "5h", "remaining_fraction": 0.5},
+                ]},
+            ]}},
+        }
+        entry = self.usage["antigravity_entry"](payload, now=now)
+        self.assertEqual(entry["id"], "antigravity")
+        self.assertEqual(entry["display_name"], "Google (Antigravity)")
+        self.assertEqual([m["label"] for m in entry["metrics"]], [
+            "Gemini 5h", "Gemini weekly", "Claude/GPT 5h", "Claude/GPT weekly"
+        ])
+        self.assertEqual(entry["metrics"][0]["percent"], 2.3)
+        self.assertEqual(entry["metrics"][0]["window_secs"], 18000)
+        self.assertEqual(entry["metrics"][0]["detail"], "Resets in 5h 0m")
+        self.assertNotIn("group", entry["metrics"][0])
+        self.assertEqual(entry["metrics"][1]["percent"], 1.4)
+        self.assertEqual(entry["metrics"][1]["window_secs"], 604800)
+        self.assertEqual(entry["metrics"][1]["detail"], "Resets in 7d 0h")
+        self.assertEqual(entry["metrics"][2]["group"], "Claude and GPT models")
+        self.assertIsNone(self.usage["antigravity_entry"]({"status": "ERROR"}))
+        self.assertIsNone(self.usage["antigravity_entry"]({"status": "SUCCESS", "command": {"data": {"groups": []}}}))
+
+        merged = self.usage["merge_entries"]({"entries": [{"id": "openai", "status": "ready"}]}, entry)
+        self.assertEqual([e["id"] for e in merged["entries"]], ["openai", "antigravity"])
+        native = {"id": "antigravity", "status": "ready", "metrics": []}
+        self.assertIs(self.usage["merge_entries"]({"entries": [native]}, entry)["entries"][0], native)
+        errored = {"id": "antigravity", "status": "error"}
+        self.assertIs(self.usage["merge_entries"]({"entries": [errored]}, entry)["entries"][0], entry)
+
+    def test_fetch_antigravity_handles_missing_and_invalid(self):
+        self.assertIsNone(self.usage["fetch_antigravity"](binary=""))
+        payload = json.dumps({
+            "status": "SUCCESS",
+            "command": {"data": {"groups": [
+                {"name": "Gemini Models", "buckets": [{"window": "5h", "remaining_fraction": 0.75}]}
+            ]}},
+        })
+        ok = SimpleNamespace(returncode=0, stdout=payload)
+        bad = SimpleNamespace(returncode=1, stdout="")
+        with patch.object(subprocess, "run", side_effect=[ok, bad, OSError()]):
+            entry = self.usage["fetch_antigravity"](binary="/fake/agy")
+            self.assertEqual(entry["metrics"][0]["percent"], 25.0)
+            self.assertIsNone(self.usage["fetch_antigravity"](binary="/fake/agy"))
+            self.assertIsNone(self.usage["fetch_antigravity"](binary="/fake/agy"))
+
+    def test_share_usage_wraps_receive_without_recursion(self):
+        if self.gi is None:
+            self.skipTest("PyGObject ausente")
+        Gio, GLib = self.gi
+
+        seen = []
+
+        class FakeTray:
+            def __init__(self):
+                self.window = Mock()
+                self.xapp_icon = Mock()
+                self.indicator = None
+                self.status_icon = None
+                self.latest_data = {}
+                self.publish = None
+
+            def show_window(self):
+                pass
+
+            def trigger_refresh(self):
+                pass
+
+            def launch_tui(self):
+                pass
+
+            def update_menu_summary(self, data):
+                seen.append(("menu", [e["id"] for e in data["entries"]]))
+
+            def _on_data_received(self, data):
+                self.latest_data = data
+                self.window.render_data(data)
+                if self.publish:
+                    self.publish(data)
+                seen.append(("receive", [e["id"] for e in data["entries"]]))
+                return False
+
+        tray = FakeTray()
+        bus = Mock()
+        extra = {"id": "antigravity", "brand": "antigravity", "status": "ready", "metric": {"percent": 12}}
+        scheduled = []
+
+        class SyncThread:
+            def __init__(self, target, daemon=True):
+                self.target = target
+
+            def start(self):
+                self.target()
+
+        with (
+            patch.object(Path, "is_file", return_value=False),
+            patch.object(Gio, "bus_get_sync", return_value=bus),
+            patch.object(Gio, "bus_own_name_on_connection"),
+            patch.object(Gio, "bus_watch_name_on_connection"),
+            patch.object(GLib, "idle_add", side_effect=lambda fn, *args: scheduled.append((fn, args))),
+            patch.dict(self.usage["share_usage"].__globals__, fetch_antigravity=lambda: extra),
+            patch.object(self.usage["share_usage"].__globals__["threading"], "Thread", SyncThread),
+        ):
+            tray.publish = self.usage["share_usage"](tray)
+            tray._on_data_received({"entries": [{"id": "openai", "status": "ready", "metric": {"percent": 40}}]})
+            for fn, args in scheduled:
+                fn(*args)
+
+        path, actions = bus.export_action_group.call_args.args
+        self.assertEqual(path, indicator.USAGE_PATH)
+        self.assertEqual(seen[0], ("receive", ["openai"]))
+        self.assertEqual(seen[1], ("menu", ["openai", "antigravity"]))
+        self.assertEqual(actions.get_action_state("dashboard").unpack(), [
+            ("OpenAI", "40% usado"), ("Google", "12% usado")
         ])
 
     def test_dashboard_uses_workarea_and_keeps_dragged_position(self):
@@ -84,10 +222,9 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(position(area, 1400, 800), (-1280, 32))
 
     def test_share_actions_and_fallback(self):
-        try:
-            from gi.repository import Gio
-        except ImportError:
+        if self.gi is None:
             self.skipTest("PyGObject ausente")
+        Gio, _ = self.gi
         tray = Mock()
         bus = Mock()
         with (
