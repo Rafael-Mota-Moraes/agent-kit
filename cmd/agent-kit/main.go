@@ -157,9 +157,9 @@ const help = `agent-kit serve | doctor | status | refresh | checkpoint | backup 
 agent-kit restore ARQUIVO CHAVE PASTA_NOVA
 agent-kit start | capabilities | mode normal|private|isolated | session | active | inbox | ack ID
 agent-kit remember TIPO TEXTO | search TEXTO | read ID | related ID | focus TAG...
-agent-kit handoff TEXTO | research ASSUNTO | propose TEXTO | queue | quota
+agent-kit handoff TEXTO | research ASSUNTO | queue | quota
 agent-kit claim TAREFA ARQUIVO... | release | mute PROJETO | unmute PROJETO
-agent-kit forget ID [CONFIRMAÇÃO] | promote ID TIPO ID
+agent-kit forget ID [CONFIRMAÇÃO]
 agent-kit request < pedido.json | mcp | hook codex|claude | team ...
 Use AGENT_KIT_SESSION para selecionar uma sessão na CLI.`
 
@@ -242,7 +242,7 @@ func execute(a []string) error {
 	case "focus":
 		r.Context = a[1:]
 		r.Text = ""
-	case "read", "related", "forget", "promote", "ack":
+	case "read", "related", "forget", "ack":
 		if len(a) < 2 {
 			return errors.New(help)
 		}

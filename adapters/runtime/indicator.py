@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Indicador do Cinnamon. O chat abre sob demanda em uma janela própria."""
+"""Indicador do Cinnamon para o serviço local e o AI Usage Bar."""
 
 import json
 import os
@@ -66,6 +66,15 @@ def percentage(value):
     return None
 
 
+def request(session, op="hook", **fields):
+    payload = dict(session=session, op=op, cwd="", **fields)
+    raw = subprocess.check_output(
+        [BINARY, "request"], input=json.dumps(payload).encode(),
+        stderr=subprocess.DEVNULL, timeout=6,
+    )
+    return json.loads(raw)
+
+
 def main():
     import gi
 
@@ -73,7 +82,7 @@ def main():
     gi.require_version("Gdk", "3.0")
     gi.require_version("GdkPixbuf", "2.0")
     gi.require_version("XApp", "1.0")
-    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, XApp
+    from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango, XApp
 
     GLib.set_prgname("agent-kit-indicator")
     app = Gtk.Application(application_id="org.agentkit.Indicator")
@@ -138,6 +147,172 @@ def main():
         item.add(box)
         return item
 
+    def button(icon, title, action, name, show_text=False):
+        widget = styled(Gtk.Button(), name)
+        if show_text:
+            row = Gtk.Box(spacing=10)
+            row.add(symbol(icon))
+            row.add(Gtk.Label(label=title))
+            widget.add(row)
+        else:
+            widget.add(symbol(icon))
+            widget.set_tooltip_text(title)
+        widget.get_accessible().set_name(title)
+        widget.connect("clicked", lambda *_: action())
+        return widget
+
+    def scroll(child):
+        pane = Gtk.ScrolledWindow()
+        pane.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        pane.add(child)
+        return pane
+
+    def service_notices():
+        dialog = styled(Gtk.Dialog(title="Avisos do serviço", use_header_bar=True,
+                                   default_width=630, default_height=520), "notices")
+        bar = dialog.get_header_bar()
+        bar.set_show_close_button(True)
+        bar.set_decoration_layout(":close")
+        bar.set_custom_title(Gtk.Box())
+        heading = Gtk.Box(spacing=12)
+        heading.add(styled(symbol("preferences-system-notifications"), "bell"))
+        heading.add(label("Avisos do serviço", "notice-title"))
+        count = label("", "notice-count")
+        count.set_valign(Gtk.Align.CENTER)
+        count.set_no_show_all(True)
+        heading.add(count)
+        bar.pack_start(heading)
+        update = button("view-refresh", "Atualizar", lambda: refresh(), "refresh")
+        bar.pack_end(update)
+
+        content = dialog.get_content_area()
+        content.set_border_width(0)
+        items = styled(column(12), "notice-list")
+        content.pack_start(scroll(items), True, True, 0)
+        foot = styled(Gtk.Box(spacing=9), "notice-foot")
+        foot.add(symbol("dialog-information"))
+        tip = label("Marcar como lido preserva o registro na memória.", "note")
+        tip.set_line_wrap(True)
+        foot.pack_start(tip, True, True, 0)
+        content.add(foot)
+        foot.show_all()
+        foot.set_no_show_all(True)
+        kinds = {"proposal": "Proposta", "conflict": "Conflito", "goal": "Objetivo",
+                 "reminder": "Lembrete", "intention": "Intenção", "interest": "Interesse",
+                 "library": "Pesquisa"}
+
+        def paragraph(text):
+            widget = label(text, "notice-text")
+            widget.set_line_wrap(True)
+            widget.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
+            widget.set_max_width_chars(60)
+            widget.set_selectable(True)
+            return widget
+
+        def message(title, detail, warning=False):
+            section = column(9)
+            section.set_valign(Gtk.Align.CENTER)
+            section.set_halign(Gtk.Align.CENTER)
+            image = symbol("dialog-warning") if warning else symbol("preferences-system-notifications")
+            image.set_pixel_size(36)
+            art = Gtk.Overlay()
+            art.set_halign(Gtk.Align.CENTER)
+            art.set_margin_bottom(8)
+            art.add(styled(image, "notice-art"))
+            if not warning:
+                check = styled(symbol("object-select"), "notice-check")
+                check.set_halign(Gtk.Align.END)
+                check.set_valign(Gtk.Align.END)
+                art.add_overlay(check)
+            section.add(art)
+            for text, name in ((title, "notice-title"), (detail, "intro")):
+                line = label(text, name)
+                line.set_xalign(0.5)
+                line.set_justify(Gtk.Justification.CENTER)
+                line.set_line_wrap(True)
+                section.add(line)
+            items.pack_start(section, True, True, 0)
+
+        def card(record):
+            row = styled(column(10), "notice-card")
+            top = Gtk.Box(spacing=10)
+            kind = record["kind"]
+            tag = label(kinds.get(kind, "Aviso"), "notice-tag")
+            if kind in kinds:
+                styled(tag, kind)
+            tag.set_valign(Gtk.Align.CENTER)
+            top.add(tag)
+            try:
+                stamp = datetime.fromisoformat(record.get("at", "")).astimezone()
+            except (TypeError, ValueError, OverflowError):
+                pass
+            else:
+                top.add(label(stamp.strftime("%d/%m/%Y · %H:%M"), "notice-date"))
+            read = button("object-select", "Marcar como lido",
+                          lambda: refresh(record["id"]), "read-notice", True)
+            top.pack_end(read, False, False, 0)
+            row.add(top)
+            row.add(paragraph(record["text"]))
+            return row
+
+        def render(status, notices, error):
+            if not dialog.get_visible():
+                return False
+            for child in items.get_children():
+                child.destroy()
+            update.set_sensitive(True)
+            count.set_text("5+" if len(notices) >= 5 else str(len(notices)))
+            count.set_visible(bool(notices))
+            foot.set_visible(bool(notices))
+            if error:
+                message("Não foi possível carregar os avisos", error, True)
+            elif status.get("warning") or status.get("invalid"):
+                detail = "Execute agent-kit doctor para verificar a instalação."
+                if status.get("invalid"):
+                    detail = f"Registros inválidos: {status['invalid']}. " + detail
+                message("Alerta do serviço", detail, True)
+            elif not notices:
+                message("Tudo em dia", "Nenhum aviso pendente.")
+            for record in notices:
+                items.add(card(record))
+            items.show_all()
+            return False
+
+        def load(key):
+            session = "indicator-notices"
+            try:
+                status = request(session, "status")
+                request(session, event="start")
+                try:
+                    if key:
+                        request(session, "ack", id=key)
+                    notices = request(session, "inbox") or []
+                finally:
+                    request(session, event="end")
+            except (ValueError, OSError, subprocess.SubprocessError):
+                GLib.idle_add(render, {}, [], "Confira se o serviço local está ativo.")
+            else:
+                GLib.idle_add(render, status, notices, "")
+
+        def refresh(key=None):
+            for child in items.get_children():
+                child.destroy()
+            update.set_sensitive(False)
+            foot.hide()
+            count.hide()
+            spinner = Gtk.Spinner()
+            spinner.set_size_request(32, 32)
+            spinner.set_valign(Gtk.Align.CENTER)
+            spinner.start()
+            items.pack_start(spinner, True, True, 0)
+            items.show_all()
+            Thread(target=load, args=(key,), daemon=True).start()
+
+        refresh()
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+
     class Indicator:
         def __init__(self):
             self.css_version = (ICONS / "indicator.css").stat().st_mtime_ns
@@ -163,11 +338,6 @@ def main():
             self.header.get_accessible().set_name("Ver avisos do serviço")
             self.header.add(self.card)
             self.menu.add(self.header)
-            chat = action("chat-message-new", "Conversar com o agente", self.open_chat,
-                          symbol("go-next"))
-            self.menu.add(styled(chat, "chat-link"))
-            self.menu.add(action("face-smile", "Avatar flutuante",
-                                    lambda: self.open_chat("--vtuber")))
             self.usage = None
             self.usage_card = column(13)
             dashboard = panel_button(lambda: self.usage_action("dashboard"), "usage")
@@ -194,8 +364,6 @@ def main():
             self.icon.set_visible(False)
             self.refresh()
             GLib.timeout_add_seconds(INTERVAL, self.refresh)
-            self.consumer = None
-            GLib.timeout_add_seconds(60, self.prepare)
 
         def toggle(self, icon, x, y, button, timestamp, side):
             if button not in (1, 3):
@@ -222,23 +390,12 @@ def main():
             return False
 
         def open_notices(self):
-            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/chat_window.py"),
-                              "--avisos"])
-
-        def prepare(self):
-            script = ICONS.parent / "chat/background.py"
-            if script.is_file() and (self.consumer is None or self.consumer.poll() is not None):
-                try:
-                    self.consumer = subprocess.Popen(
-                        ["/usr/bin/python3", "-sB", script], stdin=subprocess.DEVNULL,
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                except OSError:
-                    pass
-            return True
-
-        def open_chat(self, *options):
-            GLib.spawn_async(["/usr/bin/python3", "-B", str(ICONS.parent / "chat/improvements.py"),
-                              *options])
+            self.header.set_sensitive(False)
+            try:
+                service_notices()
+            finally:
+                self.header.set_sensitive(True)
+                self.refresh()
 
         def usage_gone(self, *_):
             self.usage = None

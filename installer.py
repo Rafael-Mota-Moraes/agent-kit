@@ -36,9 +36,9 @@ ITEMS = (
     Item("tray", "AI Usage Bar · painel de consumo", "Integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar",)),
     Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai, OpenRouter e Anthropic nas preferências pessoais.", ("ai-usagebar",)),
     Item("qwen", "Qwen · comando local", "Instala o comando qwen, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
-    Item("runtime", "Agente pessoal · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
-    Item("claude", "Claude Code · integração", "Instala os hooks e instruções do agente local.", ("claude",)),
-    Item("indicator", "Agente pessoal · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
+    Item("runtime", "Memória e coordenação · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
+    Item("claude", "Claude Code · integração", "Instala os hooks e instruções de memória e coordenação.", ("claude",)),
+    Item("indicator", "Agent Kit · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
 )
 KEYS = {item.key for item in ITEMS}
 
@@ -170,10 +170,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="listar os componentes")
     parser.add_argument("--dry-run", action="store_true", help="apenas mostrar a prévia")
-    parser.add_argument("--personal", action="store_true", help="detectar clientes e fontes de desenvolvimento para revisão")
+    parser.add_argument("--discover", "--personal", action="store_true", help="detectar clientes e fontes de desenvolvimento para revisão")
     parser.add_argument("--source", action="append", default=[], help="fonte autorizada tipo=/pasta")
     parser.add_argument("--backup-dir", help="pasta privada já montada para snapshots")
-    parser.add_argument("--background-codex", action="store_true", help="autorizar trabalho autônomo via assinatura Codex")
+    parser.add_argument("--background-codex", action="store_true", help="autorizar pesquisas solicitadas via assinatura Codex")
     parser.add_argument("--boot", action="store_true", help="ativar no boot, inclui linger da conta de usuário")
     parser.add_argument("--activate", action="store_true", help="habilitar e iniciar serviço de usuário")
     parser.add_argument("--remove-runtime", action="store_true", help="remover serviço e pontes, preservando dados")
@@ -183,7 +183,7 @@ def main():
         for item in ITEMS:
             print(f"{item.key:12} {item.label}\n             {item.detail}")
         return 0
-    if args.personal:
+    if args.discover:
         clients, sources = runtime_install.discover(Path.home())
         args.items = sorted(set(args.items) | clients)
         args.source += sources

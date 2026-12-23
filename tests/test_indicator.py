@@ -139,7 +139,8 @@ class PanelTests(unittest.TestCase):
                         time.sleep(.02)
                     subprocess.run(["/usr/bin/python3", "-B", "-c", """
 from unittest.mock import Mock, patch
-import indicator, chat_window as chat, gi
+import indicator, gi
+gi.require_version('Gtk', '3.0')
 gi.require_version('XApp', '1.0')
 from gi.repository import Gtk, GLib, XApp
 data = dict(records=4, active=1, pending=0, notices=1, invalid=0, last_backup=0)
@@ -159,22 +160,20 @@ def run(app, argv):
     if rounded:
         assert tray.panel.get_visual() == screen.get_rgba_visual()
     assert tray.header.get_sensitive()
-    with patch.object(GLib, 'spawn_async') as spawn:
-        tray.header.clicked()
-        assert '--avisos' in spawn.call_args.args[0]
-        assert not tray.panel.get_visible()
+    labels = [w.get_text() for w in visit(tray.menu) if isinstance(w, Gtk.Label)]
+    assert "Conversar com o agente" not in labels and "Avatar flutuante" not in labels
+    GLib.timeout_add(20, inspect)
+    tray.header.clicked()
+    assert not tray.panel.get_visible()
+    assert seen == ['abc']
     return 0
-icon = Mock()
-with patch.object(XApp, 'StatusIcon', return_value=icon), patch.object(Gtk.Application, 'run', run), \\
-        patch.object(indicator, 'snapshot', return_value=data):
-    indicator.main()
 
 seen = []
 def request(session, op='hook', **kw):
     if op == 'status':
         return data
     if op == 'inbox':
-        return None if seen else [dict(id='abc', kind='proposal', text='Ideia <teste>',
+        return None if seen else [dict(id='abc', kind='reminder', text='Ideia <teste>',
                                        at='2026-12-21T14:22:03Z')]
     if op == 'ack':
         seen.append(kw['id'])
@@ -191,26 +190,24 @@ def inspect():
             widgets = list(visit(window))
             labels = [w.get_text() for w in widgets if isinstance(w, Gtk.Label)]
             if 'Ideia <teste>' in labels and not seen:
-                assert 'Proposta' in labels and '1' in labels
+                assert 'Lembrete' in labels and '1' in labels
                 assert any('2026 · ' in text for text in labels)
                 assert window.get_header_bar().get_show_close_button()
                 next(w for w in widgets if isinstance(w, Gtk.Button)
                      and w.get_accessible().get_name() == 'Marcar como lido').clicked()
             if 'Nenhum aviso pendente.' in labels:
-                assert 'Tudo em dia' in labels and 'Proposta' not in labels
+                assert 'Tudo em dia' in labels and 'Lembrete' not in labels
                 window.response(Gtk.ResponseType.CLOSE)
                 return False
     return True
-window = chat.ChatWindow(None)
-window.new(True)
-assert not window.service_button.get_sensitive()
-window.new()
-assert window.service_button.get_sensitive()
-GLib.timeout_add(20, inspect)
-with patch.object(chat, 'request', request):
-    window.service_button.clicked()
-assert seen == ['abc']
-window.destroy()
+icon = Mock()
+with (
+    patch.object(XApp, 'StatusIcon', return_value=icon),
+    patch.object(Gtk.Application, 'run', run),
+    patch.object(indicator, 'snapshot', return_value=data),
+    patch.object(indicator, 'request', request),
+):
+    indicator.main()
 """], env=env, cwd=runtime, timeout=10, check=True)
                 finally:
                     daemon.terminate()

@@ -33,7 +33,7 @@ def block(old, body, start=BEGIN, end=END):
 def configs(plan, home, clients, binary, removing=False):
     codex = Path(os.environ.get("CODEX_HOME") or home / ".codex")
     cmd = str(binary)
-    identity = "" if removing else (BASE / "identity.md").read_text()
+    instructions = "" if removing else (BASE / "instructions.md").read_text()
 
     def edit(path, change):
         plan.check(path)
@@ -73,19 +73,17 @@ def configs(plan, home, clients, binary, removing=False):
         tomllib.loads(result)
         return result
 
+    folder = home / ".claude"
+    for client, path in (("codex", codex / "AGENTS.md"), ("claude", folder / "CLAUDE.md")):
+        # Atualize também blocos do serviço já instalado, sem ativar outros clientes.
+        if client in clients:
+            edit(path, lambda old: block(old, instructions) if instructions or BEGIN in old else old)
+        elif path.is_file() and path.resolve() == path:
+            edit(path, lambda old: block(old, instructions) if BEGIN in old else old)
     if "codex" in clients:
-        edit(
-            codex / "AGENTS.md",
-            lambda old: block(old, identity) if identity or BEGIN in old else old,
-        )
         edit(codex / "hooks.json", lambda old: hooks(old, "codex"))
         edit(codex / "config.toml", mcp)
     if "claude" in clients:
-        folder = home / ".claude"
-        edit(
-            folder / "CLAUDE.md",
-            lambda old: block(old, identity) if identity or BEGIN in old else old,
-        )
         edit(folder / "settings.json", lambda old: hooks(old, "claude"))
 
 
@@ -100,20 +98,16 @@ def indicator_files(binary, config, data):
     desktop = f"""[Desktop Entry]
 Type=Application
 Name=Agent Kit
-Comment=Estado do agente pessoal
+Comment=Memória, sessões e avisos do Agent Kit
 Exec="{command}"
 OnlyShowIn=X-Cinnamon;Cinnamon;
 Terminal=false
 """
     files = {
         launcher: (BASE / "indicator.py").read_bytes(),
-        data / "chat/source.txt": str(kit.ROOT).encode(),
         data / "icons/indicator.css": (BASE / "indicator.css").read_bytes(),
         config / "autostart/agent-kit-indicator.desktop": desktop.encode(),
     }
-    for name in ("chat.py", "codex_exec.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
-                 "desktop.py", "workshop.py", "improvements.py", "goals.py", "capabilities.py", "insights.py", "background.py", "conversation.py", "identity.md"):
-        files[data / "chat" / name] = (BASE / name).read_bytes()
     robot = (BASE / "robot.svg").read_bytes()
     faces = {
         "ready": b"M15 21v4M25 21v4",
@@ -136,7 +130,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
     service = config / "systemd/user/agent-kit.service"
     configs(plan, home, clients, binary, removing)
     modules = {name: BASE / name for name in ("meter.py", "codex-worker.py", "codex_exec.py")}
-    for name in ("subscriptions", "profiles", "ledger", "benchmarks", "routing"):
+    for name in ("subscriptions", "profiles"):
         modules[name + ".py"] = kit.ROOT / f"adapters/herdr/gerente/scripts/{name}.py"
     manifest = data / "installation.json"
     plan.check(manifest)
@@ -149,17 +143,29 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
             if not removing:
                 plan.add(path, content, executable=path == indicator)
         if not removing:
-            plan.notes.append("Indicador no login do Cinnamon. Requer GTK 3 e XApp. Chat pessoal via Codex CLI.")
+            plan.notes.append("Indicador no login do Cinnamon. Requer GTK 3 e XApp.")
+    # Retire apenas arquivos conhecidos e intactos, mesmo com um manifesto adulterado.
+    legacy = [
+        *(data / "chat" / name for name in (
+            "source.txt", "identity.md", "chat.py", "chat_window.py", "codex_exec.py",
+            "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py", "desktop.py",
+            "workshop.py", "improvements.py", "goals.py", "capabilities.py", "insights.py",
+            "background.py", "conversation.py",
+        )),
+        *(data / "bridge" / name for name in ("ledger.py", "benchmarks.py", "routing.py")),
+    ]
+    for path in legacy + (paths if removing else []):
+        if str(path) not in owned:
+            continue
+        plan.check(path)
+        if path.is_file():
+            if owned[str(path)] == sha256(path.read_bytes()).hexdigest():
+                plan.remove(path)
+            else:
+                plan.notes.append(f"Arquivo modificado preservado em {path}")
     if removing:
         if not owned:
             raise ValueError("Manifesto da instalação ausente. Nada removido.")
-        for path in paths:
-            plan.check(path)
-            if path.is_file():
-                if owned.get(str(path)) == sha256(path.read_bytes()).hexdigest():
-                    plan.remove(path)
-                else:
-                    plan.notes.append(f"Arquivo modificado preservado em {path}")
         plan.remove(manifest)
         return
     out = temp / "agent-kit"
@@ -212,7 +218,7 @@ def prepare(plan, home, temp, clients, removing=False, sources=(), backup=None, 
         if not any(p["Name"] == "codex" for p in prefs["Providers"]):
             prefs["Providers"].append(provider)
         plan.notes.append(
-            "Autoriza inferências e pesquisas pela assinatura Codex. Consumo estimado por janela."
+            "Autoriza pesquisas solicitadas pela assinatura Codex. Consumo estimado por janela."
         )
     prefs["Sources"] = list(prefs["Sources"])
     for item in sources:
@@ -295,12 +301,12 @@ WantedBy=default.target
     plan.add(manifest, json.dumps(installed, sort_keys=True).encode())
     plan.notes.append("A captura do Kit é independente dos históricos dos clientes e do AI Memory.")
     plan.notes.append(
-        "Ativação no login via --activate. Inferências dependem de provedor configurado."
+        "Ativação no login via --activate. Pesquisas dependem de provedor configurado."
     )
 
 
 def discover(home):
-    """Enumerate candidates for the explicit --personal preview, without reading transcripts."""
+    """Enumerate candidates for the explicit --discover preview, without reading transcripts."""
     data = Path(os.getenv("XDG_DATA_HOME") or home / ".local/share")
     state = Path(os.getenv("XDG_STATE_HOME") or home / ".local/state")
     codex = Path(os.getenv("CODEX_HOME") or home / ".codex")

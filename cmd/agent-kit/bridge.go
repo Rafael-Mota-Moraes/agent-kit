@@ -61,13 +61,13 @@ func hook(client string) error {
 }
 
 var tools = map[string]string{
-	"search": "Busca pessoal por texto, projeto e relações. Use a sessão informada pelo hook.",
+	"search": "Busca na memória por texto, projeto e relações. Use a sessão informada pelo hook.",
 	"read":   "Abre uma memória pelo id.", "related": "Consulta o grafo por id ou entidade.",
 	"remember": "Adiciona conhecimento local com proveniência e referências. Nunca grave segredos.",
 	"active":   "Consulta tarefas em andamento.", "claim": "Reserva arquivos antes de editar.",
 	"release": "Libera a reserva.", "focus": "Define contextos explícitos.",
-	"handoff": "Registra continuidade.", "propose": "Propõe mudança para aprovação humana.",
-	"research": "Enfileira uma pesquisa.", "inbox": "Consulta pendências.", "session": "Consulta modo da sessão.",
+	"handoff":  "Registra continuidade.",
+	"research": "Enfileira uma pesquisa solicitada pela pessoa.", "inbox": "Consulta pendências.", "session": "Consulta modo da sessão.",
 }
 
 func definitions() []object {
@@ -82,7 +82,7 @@ func definitions() []object {
 			required = append(required, "id")
 		case "search":
 			fields += " text context history"
-		case "remember", "handoff", "propose", "research":
+		case "remember", "handoff", "research":
 			fields += " text context links source kind replaces due"
 			required = append(required, "text")
 		case "claim":

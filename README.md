@@ -4,20 +4,20 @@ O Agent Kit reúne minhas instruções, skills e personalizações para assisten
 
 [Primeira instalação](#instalação-interativa) · [Componentes](#o-que-instalar) · [Atualização](#atualizar-o-kit) · [Backup](#backup-e-restauração) · [Uso sem instalar](#usar-em-outro-ambiente) · [Solução de problemas](#solução-de-problemas)
 
-## Agente pessoal local
+## Memória e coordenação
 
-O [guia do serviço](RUNTIME.md) cobre memória compartilhada, integração com os clientes,
-fontes, cotas, backup e restauração. O serviço em Go é opcional. Os perfis anteriores
-continuam disponíveis sem instalar o serviço.
+O [serviço local opcional](RUNTIME.md) compartilha a memória entre clientes,
+registra a continuidade do trabalho e permite reservar arquivos. O indicador
+do Cinnamon mostra o estado do serviço, avisos e consumo.
 
 ~~~sh
-./install.sh --dry-run --personal --boot
+./install.sh --dry-run --discover --boot
 ~~~
 
-Confira clientes e fontes na prévia. A opção `--personal` inclui históricos existentes.
-Para começar apenas com conversas novas, selecione os clientes explicitamente
-com `./install.sh --activate runtime codex`. O processamento autônomo
-por assinatura exige a opção adicional `--background-codex`.
+Confira clientes e fontes na prévia. A opção `--discover` inclui históricos existentes.
+Para começar apenas com sessões novas, selecione os clientes explicitamente
+com `./install.sh --activate runtime codex`. A execução de pesquisas solicitadas
+pela assinatura do Codex exige a opção adicional `--background-codex`.
 
 ## Skills disponíveis
 
@@ -60,7 +60,7 @@ O menu começa com todas as opções desmarcadas. Ao navegar, leia a descrição
 
 Em um terminal simples, digite os números separados por espaços, por exemplo `1 3`, e pressione **Enter**. Confira as marcações e envie uma linha vazia para revisar.
 
-**O instalador aplica as personalizações do repositório.** Ele avisa sobre comandos ausentes. Instale os programas de terceiros e configure contas, serviços, plugins e conexões MCP separadamente. Os perfis individuais de personalização não baixam modelos nem transferem conversas. A seleção do serviço e suas fontes é descrita no guia do agente pessoal.
+**O instalador aplica as personalizações do repositório.** Ele avisa sobre comandos ausentes. Instale os programas de terceiros e configure contas, serviços, plugins e conexões MCP separadamente. Os perfis individuais de personalização não baixam modelos nem transferem conversas. A seleção do serviço e suas fontes é descrita no [guia do serviço](RUNTIME.md).
 
 ### O que instalar
 
@@ -69,7 +69,7 @@ Para começar com um cliente, marque `codex`. Para usar o gerente completo com o
 | Opção | O que muda nos caminhos padrão |
 | --- | --- |
 | `runtime` | Compila o núcleo (Go 1.25+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
-| `indicator` | Inclui o serviço e o [indicador do agente](RUNTIME.md#indicador-do-cinnamon) na bandeja do Cinnamon, com [chat pessoal pelo Codex](RUNTIME.md#conversar-com-o-agente), [fotos, melhorias e ações no computador](RUNTIME.md#ações-do-agente), [microfone com transcrição local](RUNTIME.md#falar-pelo-microfone), [avatar flutuante](RUNTIME.md#avatar-flutuante) e início no login gráfico. |
+| `indicator` | Inclui o serviço e o [indicador do Cinnamon](RUNTIME.md#indicador-do-cinnamon) com sessões, fila de pesquisas, avisos, backups e integração ao AI Usage Bar. Inicia no login gráfico. |
 | `claude` | Inclui o serviço, instruções e hooks para Claude Code. |
 | `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
 | `codex` | Integra instruções em `~/.codex/AGENTS.md` e instala as skills em `~/.codex/skills/`. Preserva o gerente completo já instalado. |
@@ -118,7 +118,7 @@ Antes de substituir arquivos, o instalador cria um backup privado em `~/.local/s
 
 Para desfazer uma mudança, localize o backup da execução, compare o arquivo salvo com o atual e restaure apenas o conteúdo desejado. Preserve edições feitas depois da instalação. Trate os backups como dados privados, pois arquivos de configuração preexistentes podem conter segredos.
 
-O instalador atualiza blocos delimitados em `AGENTS.md` e `.zshenv` e preserva chaves alheias nos ajustes JSON e TOML. Não há desinstalação automática. Para retirar uma integração, remova somente os blocos ou arquivos que identificou como pertencentes ao kit.
+O instalador atualiza blocos delimitados em `AGENTS.md` e `.zshenv` e preserva chaves alheias nos ajustes JSON e TOML. Para remover o serviço e suas pontes, use `./install.sh --remove-runtime` conforme o [guia do serviço](RUNTIME.md#instalação). Para retirar uma integração, remova somente os blocos ou arquivos que identificou como pertencentes ao kit.
 
 ## Solução de problemas
 

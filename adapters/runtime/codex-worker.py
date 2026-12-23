@@ -10,7 +10,7 @@ sys.dont_write_bytecode = True
 import codex_exec
 
 job = json.load(sys.stdin)
-if job["task"] not in ("reflect", "review", "research"):
+if job["task"] != "research":
     raise SystemExit("Tarefa não suportada")
 # The daemon supplies an isolated empty working directory and a minimal environment.
 
@@ -32,8 +32,7 @@ command = [
     "shell_tool",
     "--disable",
     "unified_exec",
-    *codex_exec.options("codex", effort="low" if job["task"] == "reflect" else "medium",
-                        research=job["task"] == "research"),
+    *codex_exec.options("codex"),
     "-o",
     "result.json",
     "-",

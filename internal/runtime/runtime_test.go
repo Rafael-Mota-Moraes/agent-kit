@@ -150,16 +150,61 @@ func TestCoordination(t *testing.T) {
 	}
 	do(t, e, Request{Op: "release"})
 	do(t, e, req)
-	p := do(t, e, Request{Op: "propose", Text: "minha proposta"}).(palace.Record)
-	if len(e.inbox()) != 1 {
-		t.Fatal("inbox")
+}
+
+func TestMemoryWithoutSelfImprovement(t *testing.T) {
+	e := engine(t)
+	openSession(t, e, "one")
+	e.Config.Providers = []Provider{{Research: true}}
+	for _, op := range []string{"propose", "promote"} {
+		if e.Handle(Request{Session: "one", Op: op, Text: "descontinuado"}).Error == "" {
+			t.Fatal(op)
+		}
 	}
-	if e.Handle(Request{Op: "promote", Kind: "identity", ID: p.ID}).Error == "" {
-		t.Fatal("promoção sem aprovação")
+	for _, kind := range []string{"identity", "skill", "proposal"} {
+		if e.Handle(Request{Session: "one", Op: "remember", Kind: kind, Text: "antigo"}).Error == "" {
+			t.Fatal(kind)
+		}
+		if _, err := e.Put(palace.Record{Kind: kind, Text: "legado " + kind}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	do(t, e, Request{Op: "promote", Kind: "identity", ID: p.ID, Confirm: p.ID})
+	if strings.Contains(do(t, e, Request{Op: "hook", Event: "prompt", Text: "legado"}).(string), "legado") {
+		t.Fatal("identidade antiga no contexto")
+	}
+	do(t, e, Request{Op: "hook", Event: "stop", Text: "Final da tarefa"})
+	do(t, e, Request{Op: "remember", Kind: "interest", Text: "Biblioteca"})
+	do(t, e, Request{Op: "remember", Kind: "goal", Text: "Revisar entrega", Due: "2020-01-01T00:00:00Z"})
+	do(t, e, Request{Op: "refresh"})
+	if len(e.Queue) != 0 || len(e.inbox()) != 1 {
+		t.Fatal(e.Queue, e.inbox())
+	}
+	do(t, e, Request{Op: "ack", ID: e.inbox()[0].ID})
 	if len(e.inbox()) != 0 {
-		t.Fatal("inbox")
+		t.Fatal("aviso ainda pendente")
+	}
+}
+
+func TestArchiveOldJobs(t *testing.T) {
+	e := engine(t)
+	openSession(t, e, "one")
+	do(t, e, Request{Op: "research", Text: "Fontes públicas"})
+	e.Queue = append(e.Queue, Job{Kind: "reflect", ID: "a"}, Job{Kind: "review", ID: "b"})
+	if err := e.save(); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		fresh, err := New(e.Root, e.Config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fresh.ArchivedJobs) != 2 || len(fresh.Queue) != 1 || fresh.Queue[0].Kind != "research" || fresh.Count() != e.Count() {
+			t.Fatal(fresh.ArchivedJobs, fresh.Queue)
+		}
+		if err := fresh.save(); err != nil {
+			t.Fatal(err)
+		}
+		fresh.Close()
 	}
 }
 func TestDiscovery(t *testing.T) {
@@ -184,7 +229,7 @@ func TestDiscovery(t *testing.T) {
 }
 func TestBudget(t *testing.T) {
 	e := engine(t)
-	p := Provider{Name: "sub", Estimate: 0.5, Command: []string{"cat"}}
+	p := Provider{Name: "sub", Research: true, Estimate: 0.5, Command: []string{"cat"}}
 	now := time.Now()
 	w := Window{20, now.Add(2 * time.Hour).Unix(), 300}
 	e.Usage[bucket(p, w)] = 3.8
@@ -201,7 +246,7 @@ func TestBudget(t *testing.T) {
 	p.Command = []string{"printf", `[{"Kind":"journal","Text":"Análise"}]`}
 	e.Config.Providers = []Provider{p}
 	openSession(t, e, "one")
-	do(t, e, Request{Op: "hook", Event: "stop", Text: "final"})
+	do(t, e, Request{Op: "research", Text: "tema"})
 	e.Work()
 	if len(e.Queue) > 0 || len(e.Search("análise", nil, false, 3)) == 0 {
 		t.Fatal(e.Queue, e.Warning)

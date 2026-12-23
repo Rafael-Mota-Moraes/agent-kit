@@ -104,17 +104,6 @@ func (e *Engine) admin(r Request) (any, error) {
 	if !ok {
 		return nil, errors.New("registro não localizado")
 	}
-	if r.Op == "promote" {
-		if v.Kind != "proposal" || r.Confirm != r.ID || !slices.Contains([]string{"identity", "skill", "preference"}, r.Kind) {
-			return nil, errors.New("aprove a proposta pelo ID e escolha identity, skill ou preference")
-		}
-		rec, err := e.Put(palace.Record{Kind: r.Kind, Text: v.Text, Source: v.ID, Links: []string{v.ID}, Confidence: "confirmed", Replaces: r.Replaces})
-		if err == nil {
-			e.Dirty = true
-			e.Seen[v.ID] = true
-		}
-		return rec, err
-	}
 	if e.Busy || e.Invalid != 0 {
 		return nil, errors.New("aguarde o trabalho ativo e corrija notas inválidas")
 	}
@@ -173,6 +162,7 @@ func (e *Engine) admin(r Request) (any, error) {
 		}
 	}
 	e.Queue = slices.DeleteFunc(e.Queue, func(j Job) bool { return affected[j.ID] })
+	e.ArchivedJobs = slices.DeleteFunc(e.ArchivedJobs, func(j Job) bool { return affected[j.ID] })
 	e.Notices = slices.DeleteFunc(e.Notices, func(id string) bool { return affected[id] })
 	for _, s := range e.Sessions {
 		s.Last = ""

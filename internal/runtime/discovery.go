@@ -190,16 +190,6 @@ func (e *Engine) maintain(force bool) (any, error) {
 			e.notify(v.ID)
 		}
 	}
-	if len(e.Config.Providers) > 0 && time.Now().Unix()-e.LastReview >= 7*86400 {
-		for _, v := range e.Query("SELECT record FROM docs d WHERE kind IN ('goal','interest','project','preference','experience') AND " + palace.Live + " ORDER BY at DESC LIMIT 12") {
-			if v.Kind == "interest" {
-				e.enqueue("research", v.ID)
-			} else {
-				e.enqueue("review", v.ID)
-			}
-		}
-		e.LastReview = time.Now().Unix()
-	}
 	if time.Now().Unix()-e.LastCheckpoint >= 3600 || force {
 		if err := e.checkpoint(); err != nil {
 			problems = append(problems, err.Error())
