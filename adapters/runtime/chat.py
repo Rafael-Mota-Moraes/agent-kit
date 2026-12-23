@@ -15,9 +15,9 @@ import threading
 from time import time
 
 if __package__:
-    from . import improvements, workshop, goals, capabilities, insights, conversation
+    from . import improvements, workshop, goals, capabilities, insights, conversation, codex_exec
 else:
-    import improvements, workshop, goals, capabilities, insights, conversation
+    import improvements, workshop, goals, capabilities, insights, conversation, codex_exec
 
 DATA = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share") / "agent-kit"
 KIT = Path.home() / ".local/bin/agent-kit"
@@ -387,13 +387,6 @@ def autonomy_context(question, *, private):
 
 
 def prompt(context, turns, question, private, *, selected=None, extra=None):
-    recent = []
-    remaining = LIMIT * 2
-    for pair in reversed(turns):
-        remaining -= sum(map(len, pair))
-        if remaining < 0:
-            break
-        recent.append(pair)
     identity = Path(__file__).with_name("identity.md").read_text().split("\n\n")[1]
     if private:
         capabilities = """As ações do agente estão indisponíveis nesta conversa privada.
@@ -426,15 +419,16 @@ O histórico contém pares de pergunta e resposta, em ordem cronológica.
 """
     payload = {
         "modo": "privado" if private else "normal",
-        "memórias": context, "histórico": recent[::-1], "mensagem atual": question,
+        "memórias": context, "histórico": [], "mensagem atual": question,
     }
+    include_history = True
     if not private:
         if selected is None:
             selected = conversation.topics(question, turns)
         payload["memórias"] = conversation.memories(context, selected)
         if selected and ("inventário" in selected or (turns and conversation.topics(question) != selected)):
             # Respostas antigas não comprovam o estado atual. Conserve o assunto de retomadas.
-            payload["histórico"] = []
+            include_history = False
             if turns and conversation.topics(question) != selected:
                 payload["assunto anterior"] = conversation.excerpt(turns[-1][0])
         payload.update(conversation.snapshot(DATA, selected, question))
@@ -460,6 +454,16 @@ Avaliações são pares de positivos e total. Ausência de amostras não comprov
 A autoavaliação da fila cobre só propostas ligadas a objetivos. O histórico local inclui propostas anteriores.
 Amostras recentes podem ser parciais. Não trate histórico do Palácio como objetivo ativo ou como prova atual.
 """
+    if include_history:
+        # Reserve espaço para a mensagem atual e os dados do Kit antes dos pares antigos.
+        remaining = LIMIT * 2 - len(instructions) - len(json.dumps(payload, ensure_ascii=False))
+        recent = []
+        for pair in reversed(turns):
+            remaining -= len(json.dumps(pair, ensure_ascii=False)) + (2 if recent else 0)
+            if remaining < 0:
+                break
+            recent.append(pair)
+        payload["histórico"] = recent[::-1]
     return instructions + json.dumps(payload, ensure_ascii=False)
 
 
@@ -604,7 +608,7 @@ class Reply:
             "--ignore-user-config", "--no-subagents", "--ephemeral",
             "--skip-git-repo-check", "--sandbox", "read-only", "--disable", "hooks",
             "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "apps",
-            "--disable", "plugins", "-c", 'web_search="disabled"',
+            "--disable", "plugins",
             "--enable" if photo else "--disable", "image_generation", "--json", "-",
         ]
         with tempfile.TemporaryDirectory(prefix="agent-kit-chat-") as cwd:
@@ -613,6 +617,10 @@ class Reply:
                 target.write_text(json.dumps(schema))
                 args[-1:-1] = ["--output-schema", str(target)]
             env = worker_env(path)
+            if self.cancelled.is_set():
+                raise ChatError("Envio interrompido.")
+            effort = "high" if schema is workshop.SCHEMA else "medium"
+            args[-1:-1] = codex_exec.options(binary, effort=effort, cwd=cwd, env=env)
             if self.cancelled.is_set():
                 raise ChatError("Envio interrompido.")
             try:

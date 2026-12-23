@@ -43,6 +43,9 @@ class RuntimeTests(unittest.TestCase):
         cli.write_text("""#!/usr/bin/python3
 import json, sys
 from pathlib import Path
+if "--help" in sys.argv:
+    print("--web-search --effort --no-read-memories --reasoning-summary --verbosity")
+    sys.exit(0)
 Path("result.json").write_text(json.dumps(sys.argv[1:]))
 """)
         cli.chmod(0o700)
@@ -53,6 +56,11 @@ Path("result.json").write_text(json.dumps(sys.argv[1:]))
             self.assertEqual(args[:2], ["--no-daemon", "exec"])
             self.assertIn('forced_login_method="chatgpt"', args)
             self.assertIn("--ignore-user-config", args)
+            self.assertIn("--no-read-memories", args)
+            self.assertEqual(args[args.index("--web-search") + 1], "live" if kind == "research" else "disabled")
+            self.assertEqual(args[args.index("--effort") + 1], "low" if kind == "reflect" else "medium")
+            self.assertEqual("--verbosity" in args, kind == "reflect")
+            self.assertEqual(args[args.index("--reasoning-summary") + 1], "none")
             self.assertEqual(args[-3:], ["--model", "modelo", "-"])
 
     def test_lifecycle(self):
@@ -68,7 +76,9 @@ Path("result.json").write_text(json.dumps(sys.argv[1:]))
         desktop = self.home / ".config/autostart/agent-kit-indicator.desktop"
         icons = self.home / ".local/share/agent-kit/icons"
         chat = icons.parent / "chat"
-        for name in ("chat.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
+        self.assertEqual((icons.parent / "bridge/codex_exec.py").read_bytes(),
+                         (ROOT / "adapters/runtime/codex_exec.py").read_bytes())
+        for name in ("chat.py", "codex_exec.py", "chat_window.py", "openai_voice.py", "avatar.py", "vtuber.py", "microphone.py",
                      "desktop.py", "workshop.py", "improvements.py", "goals.py", "capabilities.py", "insights.py", "background.py", "conversation.py", "identity.md"):
             self.assertEqual((chat / name).read_bytes(), (ROOT / "adapters/runtime" / name).read_bytes())
         self.assertTrue(os.access(indicator, os.X_OK))

@@ -107,9 +107,14 @@ func definitions() []object {
 	return defs
 }
 func mcp() error {
-	sc := bufio.NewScanner(os.Stdin)
+	return serveMCP(os.Stdin, os.Stdout)
+}
+func serveMCP(in io.Reader, out io.Writer) error {
+	tasks := taskStore{entries: make(map[string]*task)}
+	modern := false
+	sc := bufio.NewScanner(in)
 	sc.Buffer(nil, 3<<20)
-	enc := json.NewEncoder(os.Stdout)
+	enc := json.NewEncoder(out)
 	for sc.Scan() {
 		var req struct {
 			ID     any
@@ -118,6 +123,12 @@ func mcp() error {
 				Name            string
 				Arguments       kit.Request
 				ProtocolVersion string
+				TaskID          string
+				Meta            struct {
+					Client struct {
+						Extensions map[string]object
+					} `json:"io.modelcontextprotocol/clientCapabilities"`
+				} `json:"_meta"`
 			}
 		}
 		if json.Unmarshal(sc.Bytes(), &req) != nil {
@@ -128,7 +139,16 @@ func mcp() error {
 		}
 		reply := object{"jsonrpc": "2.0", "id": req.ID}
 		switch req.Method {
+		case "server/discover":
+			modern = true
+			reply["result"] = object{
+				"supportedVersions": []string{"2026-07-28"},
+				"capabilities":      object{"tools": object{}, "extensions": object{tasksExtension: object{}}},
+				"_meta":             object{"io.modelcontextprotocol/serverInfo": object{"name": "agent-kit", "version": "1.0.0"}},
+				"ttlMs":             0, "cacheScope": "private",
+			}
 		case "initialize":
+			modern = false
 			version := req.Params.ProtocolVersion
 			switch version {
 			case "2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25":
@@ -147,11 +167,24 @@ func mcp() error {
 				reply["error"] = object{"code": -32602, "message": "Ferramenta ou sessão inválida"}
 				break
 			}
-			result := send(r)
-			b, _ := json.Marshal(result)
-			reply["result"] = object{"content": []object{{"type": "text", "text": string(b)}}, "isError": result.Error != ""}
+			if modern && req.Params.Meta.Client.Extensions[tasksExtension] != nil && (r.Op == "search" || r.Op == "related") {
+				reply["result"] = tasks.query(r)
+			} else {
+				reply["result"] = toolResult(send(r))
+			}
+		case "tasks/get", "tasks/cancel":
+			if !modern {
+				reply["error"] = object{"code": -32601, "message": "Extensão de tarefas indisponível"}
+			} else if result, ok := tasks.poll(req.Params.TaskID, req.Method == "tasks/cancel"); ok {
+				reply["result"] = result
+			} else {
+				reply["error"] = object{"code": -32602, "message": "Tarefa desconhecida ou expirada"}
+			}
 		default:
 			reply["error"] = object{"code": -32601, "message": fmt.Sprintf("Método desconhecido: %s", req.Method)}
+		}
+		if result, ok := reply["result"].(object); modern && ok && result["resultType"] == nil {
+			result["resultType"] = "complete"
 		}
 		if err := enc.Encode(reply); err != nil {
 			return err

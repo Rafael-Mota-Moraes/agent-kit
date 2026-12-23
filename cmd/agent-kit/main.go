@@ -32,16 +32,33 @@ func root() string {
 func socket() string {
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if dir != "" {
-		return filepath.Join(dir, "agent-kit-"+palace.Digest(root())[:10]+".sock")
+		return runtimeSocket(dir)
 	}
 	return filepath.Join(root(), "kit.sock")
 }
+func runtimeSocket(dir string) string {
+	return filepath.Join(dir, "agent-kit-"+palace.Digest(root())[:10]+".sock")
+}
 func send(r kit.Request) kit.Response {
-	c, err := net.DialTimeout("unix", socket(), time.Second)
+	return sendContext(context.Background(), r)
+}
+func sendContext(ctx context.Context, r kit.Request) kit.Response {
+	d := net.Dialer{Timeout: time.Second}
+	c, err := d.DialContext(ctx, "unix", socket())
+	// Clientes stdio podem omitir XDG_RUNTIME_DIR mesmo com o serviço do usuário ativo.
+	if errors.Is(err, os.ErrNotExist) && os.Getenv("XDG_RUNTIME_DIR") == "" {
+		dir := fmt.Sprintf("/run/user/%d", os.Geteuid())
+		if info, statErr := os.Lstat(dir); statErr == nil && info.IsDir() &&
+			info.Mode().Perm()&0077 == 0 && info.Sys().(*syscall.Stat_t).Uid == uint32(os.Geteuid()) {
+			c, err = d.DialContext(ctx, "unix", runtimeSocket(dir))
+		}
+	}
 	if err != nil {
 		return kit.Response{Error: "serviço local indisponível"}
 	}
 	defer c.Close()
+	stop := context.AfterFunc(ctx, func() { c.Close() })
+	defer stop()
 	wait := time.Minute
 	if r.Op == "hook" {
 		wait = 3 * time.Second

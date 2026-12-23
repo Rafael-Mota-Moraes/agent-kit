@@ -23,7 +23,7 @@ SECRET = re.compile(r"""(?ix)-----BEGIN\s+[^\n]*PRIVATE\s+KEY|
 MODULES = ("chat.py", "chat_window.py", "avatar.py", "vtuber.py", "microphone.py",
            "openai_voice.py", "indicator.css")
 TARGETS = tuple("adapters/runtime/" + name for name in MODULES)
-SUPPORT = ("adapters/runtime/identity.md", "adapters/runtime/workshop.py", "adapters/runtime/desktop.py",
+SUPPORT = ("adapters/runtime/codex_exec.py", "adapters/runtime/identity.md", "adapters/runtime/workshop.py", "adapters/runtime/desktop.py",
            "adapters/runtime/improvements.py", "adapters/runtime/goals.py",
            "adapters/runtime/capabilities.py", "adapters/runtime/insights.py", "adapters/runtime/background.py",
            "adapters/runtime/conversation.py", "tests/test_conversation.py",

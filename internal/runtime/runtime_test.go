@@ -295,3 +295,13 @@ func TestCodexCurrentHistory(t *testing.T) {
 		})
 	}
 }
+
+func TestHookIncludesHandoffOnlyOnce(t *testing.T) {
+	e := engine(t)
+	openSession(t, e, "one")
+	v := do(t, e, Request{Op: "handoff", Text: "Auriverde usa Delphi"}).(palace.Record)
+	got := do(t, e, Request{Op: "hook", Event: "prompt", Text: "Auriverde"}).(string)
+	if strings.Count(got, v.ID) != 1 {
+		t.Fatal(got)
+	}
+}

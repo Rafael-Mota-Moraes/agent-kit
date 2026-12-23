@@ -52,8 +52,26 @@ class HistoryTests(unittest.TestCase):
         self.assertNotIn("antiga", text)
         self.assertIn("próxima", text)
 
+    def test_prompt_reserves_the_current_message_and_json_escaping(self):
+        turns = [("antiga", "x" * 30000), ("recente", "y" * 120)]
+        question = "z" * chat.LIMIT
+        text = chat.prompt("\n" * 2000, turns, question, True)
+        self.assertLessEqual(len(text), chat.LIMIT * 2)
+        self.assertNotIn("antiga", text)
+        self.assertIn("recente", text)
+        self.assertIn(question, text)
+
 
 class ReplyTests(unittest.TestCase):
+    def setUp(self):
+        probe = patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+            [], 0, b"--effort --reasoning-summary --web-search --no-read-memories"))
+        probe.start()
+        self.addCleanup(probe.stop)
+        lookup = patch.object(chat.codex_exec.shutil, "which", return_value="/bin/codex")
+        lookup.start()
+        self.addCleanup(lookup.stop)
+
     @patch.object(chat, "codex_path", return_value=("codex", "/bin"))
     @patch.object(chat, "request", side_effect=["", "private", "memória"])
     @patch.object(chat.Reply, "generate", return_value="resposta particular")
@@ -95,9 +113,28 @@ class ReplyTests(unittest.TestCase):
         self.assertIn('forced_login_method="chatgpt"', args)
         self.assertIn("--ignore-user-config", args)
         self.assertIn("read-only", args)
+        self.assertEqual(args[args.index("--effort") + 1], "medium")
+        self.assertEqual(args[args.index("--web-search") + 1], "disabled")
+        self.assertIn("--no-read-memories", args)
         self.assertIn("hooks", args)
         self.assertFalse(Path(popen.call_args.kwargs["cwd"]).exists())
         self.assertEqual(proc.communicate.call_args.args[0], b"privado")
+
+    @patch.object(subprocess, "Popen")
+    def test_workshop_uses_high_effort_and_legacy_cli_keeps_web_disabled(self, popen):
+        proc = popen.return_value
+        proc.returncode = 0
+        proc.communicate.return_value = (
+            b'{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}', b"")
+        chat.Reply().generate("codex", "/bin", "teste", schema=chat.workshop.SCHEMA)
+        args = popen.call_args.args[0]
+        self.assertEqual(args[args.index("--effort") + 1], "high")
+        with patch.object(subprocess, "run", side_effect=subprocess.TimeoutExpired("codex", 5)):
+            chat.Reply().generate("codex", "/bin", "teste")
+        args = popen.call_args.args[0]
+        self.assertIn('web_search="disabled"', args)
+        self.assertNotIn("--effort", args)
+        self.assertEqual(popen.call_count, 2)
 
     @patch.object(subprocess, "Popen")
     def test_errors_do_not_expose_diagnostics(self, popen):

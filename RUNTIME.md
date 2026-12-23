@@ -53,6 +53,18 @@ servidor stdio usa o comando `~/.local/bin/agent-kit mcp`. Clientes sem identifi
 de sessão precisam de uma ponte de eventos ou da CLI. O MCP não inicia sessões
 nem oferece aprovação, exclusão ou execução de shell.
 
+Com a extensão de tarefas do MCP de 28/07/2026, as consultas `search` e
+`related` que passam de 250 ms informam o andamento ao Codex. O cliente pode
+consultar o resultado ou cancelar a espera. A ponte guarda até 32 tarefas por
+processo por dois minutos e confere o modo da sessão ao entregar o resultado.
+Consultas rápidas, clientes antigos e chamadas acima dessa capacidade recebem
+a resposta direta. A ferramenta `research` continua confirmando apenas a entrada
+na fila. Os prazos e limites de consumo da fila são independentes da sessão.
+
+Se o cliente omitir `XDG_RUNTIME_DIR` e o socket local estiver ausente, a ponte
+também procura o serviço em `/run/user/<uid>` quando a pasta é privada e pertence
+ao usuário atual.
+
 ~~~sh
 agent-kit doctor
 systemctl --user status agent-kit.service
@@ -598,6 +610,25 @@ liberá-los. A reserva é cooperativa, expira após 45 minutos de inatividade
 e termina ao final do turno. Não bloqueia editores externos. `agent-kit team`
 encaminha comandos ao gerente Herdr instalado. Siga o procedimento do gerente
 para decidir quando delegar. A ponte não lança auxiliares ao iniciar.
+
+## Codex no chat e na fila
+
+O Kit consulta `codex exec --help` antes de enviar dados. Com as opções do
+[Codex CLI 0.180.0](https://github.com/openai/codex/releases/tag/rust-v0.180.0),
+usa esforço baixo e respostas curtas para reflexão, esforço alto para preparar
+alterações de código e médio nas demais tarefas. Os perfis interativos do
+Herdr continuam escolhendo o esforço conforme a complexidade.
+
+As chamadas efêmeras desativam a leitura de memórias nativas do Codex e os
+resumos de raciocínio quando a CLI oferece essas opções. Só a pesquisa da fila
+usa busca web. Em versões antigas, o Kit preserva o controle de busca por
+configuração e omite opções ausentes. Uma falha de geração não repete o envio
+para testar a compatibilidade.
+
+O chat reserva espaço para a pergunta, as instruções e os dados atuais antes de
+encaixar pares completos de conversa no orçamento de 64 mil caracteres. Se esses
+dados sozinhos excederem o orçamento, a pergunta permanece inteira e o histórico
+fica de fora. Os hooks evitam repetir a mesma memória na mesma resposta.
 
 ## Consumo e manutenção
 

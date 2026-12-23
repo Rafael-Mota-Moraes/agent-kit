@@ -6,6 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+import codex_exec
+
 job = json.load(sys.stdin)
 if job["task"] not in ("reflect", "review", "research"):
     raise SystemExit("Tarefa não suportada")
@@ -29,8 +32,8 @@ command = [
     "shell_tool",
     "--disable",
     "unified_exec",
-    "-c",
-    'web_search="live"' if job["task"] == "research" else 'web_search="disabled"',
+    *codex_exec.options("codex", effort="low" if job["task"] == "reflect" else "medium",
+                        research=job["task"] == "research"),
     "-o",
     "result.json",
     "-",
