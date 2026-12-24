@@ -182,8 +182,18 @@ def dashboard_position(area, width, height, previous=None):
 
 def share_usage(app):
     """O painel continua dono da coleta, da janela e dos atalhos originais."""
+    # No login o Cinnamon pode iniciar o painel antes do monitor XApp.
+    icon = app.xapp_icon or app.status_icon
+    if icon is None:
+        return None
+
     from gi.repository import Gio, GLib
     from tray_model import dashboard_entries
+
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+    except GLib.Error:
+        return None
 
     data = Path(os.getenv("XDG_DATA_HOME") or Path.home() / ".local/share")
     path = data / "agent-kit/icons/indicator.css"
@@ -197,14 +207,13 @@ def share_usage(app):
             app.window.get_screen(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION + 1
         )
 
-    bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
     actions = Gio.SimpleActionGroup()
     dashboard = Gio.SimpleAction.new_stateful("dashboard", None, GLib.Variant("a(ss)", []))
     dashboard.connect("activate", lambda *_: app.show_window())
     actions.add_action(dashboard)
 
     def attach():
-        app.xapp_icon.set_visible(False)
+        icon.set_visible(False)
 
     for key, handler in (("attach", attach), ("refresh", app.trigger_refresh), ("tui", app.launch_tui)):
         action = Gio.SimpleAction.new(key, None)
@@ -213,7 +222,7 @@ def share_usage(app):
 
     Gio.bus_watch_name_on_connection(
         bus, "org.agentkit.Indicator", Gio.BusNameWatcherFlags.NONE, None,
-        lambda *_: app.xapp_icon.set_visible(True),
+        lambda *_: icon.set_visible(True),
     )
     bus.export_action_group("/org/agentkit/UsageBar", actions)
     Gio.bus_own_name_on_connection(bus, "org.agentkit.UsageBar", Gio.BusNameOwnerFlags.NONE)

@@ -88,7 +88,7 @@
 @@ -548,4 +540,5 @@
              self.indicator.set_status(AppIndicator.IndicatorStatus.ACTIVE)
          self.build_menu()
-+        self.publish_usage = share_usage(self) if self.xapp_icon else None
++        self.publish_usage = share_usage(self)
  
          # Initial fetch
 @@ -600,5 +593,5 @@

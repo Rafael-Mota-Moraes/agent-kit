@@ -224,8 +224,15 @@ class UsageTests(unittest.TestCase):
     def test_share_actions_and_fallback(self):
         if self.gi is None:
             self.skipTest("PyGObject ausente")
+        for backend in ("xapp_icon", "status_icon"):
+            with self.subTest(backend=backend):
+                self.check_share_actions(backend)
+
+    def check_share_actions(self, backend):
         Gio, _ = self.gi
-        tray = Mock()
+        tray = Mock(xapp_icon=None, status_icon=None)
+        icon = Mock()
+        setattr(tray, backend, icon)
         bus = Mock()
         with (
             patch.object(Path, "is_file", return_value=False),
@@ -245,9 +252,22 @@ class UsageTests(unittest.TestCase):
         tray.show_window.assert_called_once_with()
         tray.trigger_refresh.assert_called_once_with()
         tray.launch_tui.assert_called_once_with()
-        tray.xapp_icon.set_visible.assert_called_once_with(False)
+        icon.set_visible.assert_called_once_with(False)
         watch.call_args.args[-1]()
-        tray.xapp_icon.set_visible.assert_called_with(True)
+        icon.set_visible.assert_called_with(True)
+
+    def test_no_share_without_compatible_icon(self):
+        tray = Mock(xapp_icon=None, status_icon=None)
+        self.assertIsNone(self.usage["share_usage"](tray))
+
+    def test_standalone_tray_without_session_bus(self):
+        if self.gi is None:
+            self.skipTest("PyGObject ausente")
+        Gio, GLib = self.gi
+        tray = Mock(xapp_icon=None)
+        with patch.object(Gio, "bus_get_sync", side_effect=GLib.Error("offline")):
+            self.assertIsNone(self.usage["share_usage"](tray))
+        tray.status_icon.set_visible.assert_not_called()
 
 
 class PanelTests(unittest.TestCase):

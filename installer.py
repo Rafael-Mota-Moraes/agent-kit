@@ -53,10 +53,14 @@ def tray(plan, bindir, temp):
         raise ValueError("Falta o painel Cinnamon. Defina USAGEBAR_SRC com os fontes do AI Usage Bar 1.48.1 ou desmarque tray.")
     target = temp / launcher.name
     shutil.copyfile(launcher, target)
-    movable = "dd2681b3b41a141e3121e3adb199903f13101f1286cdb6b4b94d64cf33a85127"
-    if sha256(target.read_bytes()).hexdigest() == "f771a4b5b3bb1a07b88298f5ceb12afa17f3af43f8079a35ac86e519a3079b4b":
+    digest = sha256(target.read_bytes()).hexdigest()
+    if digest == "f771a4b5b3bb1a07b88298f5ceb12afa17f3af43f8079a35ac86e519a3079b4b":
         subprocess.run(["git", "apply", extension / "tray.patch"], cwd=temp, check=True)
-    if (sha256(target.read_bytes()).hexdigest() != movable or
+    elif digest == "dd2681b3b41a141e3121e3adb199903f13101f1286cdb6b4b94d64cf33a85127":
+        # Migra o painel já integrado que só publicava com XApp.
+        target.write_bytes(target.read_bytes().replace(
+            b"share_usage(self) if self.xapp_icon else None", b"share_usage(self)"))
+    if (sha256(target.read_bytes()).hexdigest() != "a61ad719ee4799e814209ffe2258ec979113f9202ae02edc1e1678e34598de2e" or
             sha256(model.read_bytes()).hexdigest() != "aecbd919fa05149ee3eb9b9c3e63cf7d40cea61fe603742bd29a164ba00fda72"):
         raise ValueError("Painel diferente da versão 1.48.1. Confira USAGEBAR_SRC ou desmarque tray.")
     plan.copy(model, bindir / model.name)
