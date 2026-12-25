@@ -8,7 +8,7 @@ import subprocess
 import tomllib
 
 ROOT = Path(__file__).resolve().parent
-PROFILES = ("portable", "codex", "herdr")
+PROFILES = ("portable", "codex", "claude", "herdr")
 
 
 def catalog():
@@ -88,7 +88,15 @@ def build(folder, profile):
         return
 
     rules = instructions.read_text(encoding="utf-8")
-    if profile == "codex":
+    name = "AGENTS.md"
+    if profile == "claude":
+        name = "CLAUDE.md"
+        # Equivale ao allow_implicit_invocation: false do Codex.
+        skill = manager / "SKILL.md"
+        text = skill.read_text(encoding="utf-8")
+        skill.write_text(text.replace("---\n", "---\ndisable-model-invocation: true\n", 1),
+                         encoding="utf-8")
+    elif profile == "codex":
         (manager / "agents").mkdir(exist_ok=True)
         shutil.copy2(ROOT / "adapters/codex/openai.yaml", manager / "agents")
     elif profile == "herdr":
@@ -100,7 +108,7 @@ def build(folder, profile):
             stream.write("\n## Operação no Herdr\n\n"
                          "Antes de delegar, siga o [procedimento do Herdr](HERDR.md). "
                          "Resolva os caminhos a partir da pasta desta skill.\n")
-    (folder / "AGENTS.md").write_text(rules, encoding="utf-8")
+    (folder / name).write_text(rules, encoding="utf-8")
 
 
 def export(destination, profile):

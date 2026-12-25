@@ -47,7 +47,9 @@ Exemplo para revisar apenas os clientes escolhidos e uma pasta de projetos.
 Reabra os clientes para recarregar os hooks. Confira a confiança dos hooks
 na interface de cada cliente. Os adaptadores suportam o formato hooks.json
 do Codex e os hooks em settings.json do Claude Code.
-O instalador registra o MCP no Codex. Nos demais clientes, o
+O instalador registra o MCP no Codex (`config.toml`) e no Claude Code
+(`~/.claude.json`). Feche o Claude Code durante a instalação, pois ele
+também grava esse arquivo e a mudança concorrente cancela a escrita. Nos demais clientes, o
 servidor stdio usa o comando `~/.local/bin/agent-kit mcp`. Clientes sem identificação
 de sessão precisam de uma ponte de eventos ou da CLI. O MCP não inicia sessões
 nem oferece aprovação, exclusão ou execução de shell.

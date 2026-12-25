@@ -98,6 +98,30 @@ Path("result.json").write_text(json.dumps(sys.argv[1:]))
         self.assertNotIn("/chat/", manifest.read_text())
         self.assertIn("Arquivos a gravar: 0", self.cli(*cmd, "--dry-run"))
 
+    def test_claude_preserves_and_removes_only_own_mcp(self):
+        config = self.home / ".claude.json"
+        args = (ROOT / "install.sh", "claude")
+        config.write_text(json.dumps({"mcpServers": {"agent_kit": {"command": "outro"}}}))
+        result = subprocess.run(args, input="s\n", env=self.env, cwd=self.home, text=True,
+                                capture_output=True, timeout=180)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("preservado", result.stderr)
+        self.assertFalse((self.home / ".claude").exists())
+        config.write_text(json.dumps({"other": 1, "mcpServers": {"x": {"command": "x"}}}))
+        self.cli(*args, data="s\n")
+        self.cli(ROOT / "install.sh", "--remove-runtime", data="s\n")
+        self.assertEqual(json.loads(config.read_text()),
+                         {"other": 1, "mcpServers": {"x": {"command": "x"}}})
+
+    def test_claude_skills_respect_plugin(self):
+        settings = self.home / ".claude/settings.json"
+        settings.parent.mkdir()
+        settings.write_text('{"enabledPlugins": {"mattpocock-skills@mattpocock": false}}')
+        plan = self.cli(ROOT / "install.sh", "--dry-run", "claude")
+        self.assertIn("gerido pelo plugin do Claude Code", plan)
+        self.assertIn("~/.claude/skills/gerente/SKILL.md", plan)
+        self.assertNotIn("~/.claude/skills/tdd", plan)
+
     def test_lifecycle(self):
         codex = self.home / ".codex"
         codex.mkdir()
@@ -118,6 +142,9 @@ Path("result.json").write_text(json.dumps(sys.argv[1:]))
             self.assertIn("Memória e coordenação", path.read_text())
             self.assertNotIn("Agente pessoal", path.read_text())
         self.assertTrue(os.access(indicator, os.X_OK))
+        self.assertTrue((self.home / ".claude/skills/tdd/SKILL.md").is_file())
+        server = json.loads((self.home / ".claude.json").read_text())["mcpServers"]["agent_kit"]
+        self.assertEqual((server["command"], server["args"]), (str(self.bin), ["mcp"]))
         self.assertIn(f'Exec="{indicator}"', desktop.read_text())
         self.assertEqual(len({p.read_bytes() for p in icons.glob("*.svg")}), 4)
         self.assertEqual((icons / "indicator.css").read_bytes(),

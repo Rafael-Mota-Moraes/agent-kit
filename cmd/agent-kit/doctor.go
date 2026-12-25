@@ -51,6 +51,7 @@ func doctor() error {
 		"codex_mcp":      {filepath.Join(codex, "config.toml"), "[mcp_servers.agent_kit]"},
 		"codex_capture":  {filepath.Join(codex, "hooks.json"), "hook codex"},
 		"claude_capture": {filepath.Join(home, ".claude/settings.json"), "hook claude"},
+		"claude_mcp":     {filepath.Join(home, ".claude.json"), `"agent_kit"`},
 	} {
 		b, err := os.ReadFile(check[0])
 		result[name] = err == nil && strings.Contains(string(b), check[1])

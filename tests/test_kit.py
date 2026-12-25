@@ -60,7 +60,7 @@ class BundleTests(unittest.TestCase):
         self.assertIn("  skill-creator", listing)
         self.assertIn("  pages:write-page", listing)
         self.assertIn("Matt Pocock", self.cli("render", "grilling"))
-        for profile in ("portable", "codex", "herdr"):
+        for profile in ("portable", "codex", "claude", "herdr"):
             self.cli("export", profile, "--profile", profile)
             folder = self.home / profile / "skills"
             for name in names:
@@ -101,6 +101,14 @@ class BundleTests(unittest.TestCase):
         for path in ("bin/herdr-delegate", "skills/gerente/scripts/gerente"):
             self.assertTrue(os.access(target / path, os.X_OK))
         self.assertEqual(len(list((target / "profiles").glob("*.toml"))), 4)
+
+    def test_claude_profile(self):
+        self.cli("export", "claude", "--profile", "claude")
+        target = self.home / "claude"
+        self.assertEqual((target / "CLAUDE.md").read_bytes(), (ROOT / "INSTRUCTIONS.md").read_bytes())
+        self.assertFalse((target / "AGENTS.md").exists())
+        manager = (target / "skills/gerente/SKILL.md").read_text()
+        self.assertTrue(manager.startswith("---\ndisable-model-invocation: true\nname: gerente\n"))
 
     def test_existing_directory_and_link_are_preserved(self):
         target = self.home / "existing"

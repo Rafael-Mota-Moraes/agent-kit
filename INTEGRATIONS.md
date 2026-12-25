@@ -40,13 +40,23 @@ Para montar uma cópia separada, defina `USAGEBAR_SRC` com a raiz dos fontes des
 )
 ~~~
 
-Mantenha os três arquivos juntos. O painel requer o ambiente gráfico e os recursos do instalador original. O fragmento [providers.toml](extensions/usagebar/providers.toml) registra os três provedores desativados. Confira essas escolhas antes de aplicá-las.
+Mantenha os três arquivos juntos. O painel requer o ambiente gráfico e os recursos do instalador original. O fragmento [providers.toml](extensions/usagebar/providers.toml) registra os dois provedores desativados. Confira essas escolhas antes de aplicá-las.
 
 ## Codex
 
 O perfil `codex` fornece a skill com `allow_implicit_invocation` desativado. Compare a pasta exportada com a instalação em `~/.codex/skills/gerente/` antes de escolher a versão. Incorpore as regras pertinentes ao `AGENTS.md` já em uso.
 
 O catálogo identifica as skills do sistema, as dos plugins da OpenAI e os servidores MCP encontrados. Refaça as conexões necessárias no próprio cliente. A lista registra o ambiente observado, sem garantia de acesso em outra conta. O modelo principal, a política de aprovação, o sandbox e a confiança por projeto continuam sob controle da instalação local.
+
+## Claude Code
+
+O componente `claude` instala as skills em `~/.claude/skills/`. A skill `gerente`
+recebe `disable-model-invocation: true` e só roda quando chamada. Uma entrada
+`mattpocock-skills@mattpocock` em `enabledPlugins` de `~/.claude/settings.json`
+tem precedência sobre as cópias avulsas, e pastas de outra origem são preservadas.
+A automação de delegação do Herdr e a pesquisa em segundo plano continuam
+exclusivas do Codex. `--remove-runtime` retira hooks, o bloco do serviço e o MCP;
+as skills permanecem.
 
 ## Skills de Matt Pocock
 

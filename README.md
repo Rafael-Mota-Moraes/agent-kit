@@ -26,7 +26,7 @@ As pastas em [skills/](skills/) incluem os arquivos auxiliares de cada skill.
 Por exemplo, `python3 kit.py render grilling` mostra o texto para uma entrevista
 e `python3 kit.py render tdd` mostra o fluxo de desenvolvimento orientado a testes.
 
-Os perfis portátil, Codex e Herdr incluem as 28 skills do kit.
+Os perfis portátil, Codex, Claude Code e Herdr incluem as 28 skills do kit.
 Se o plugin de Matt Pocock já estiver configurado no Codex, o instalador mantém
 essa escolha e evita instalar cópias avulsas. As skills do AI Memory, as de sistema e as fornecidas por plugins
 da OpenAI dependem das respectivas [integrações](INTEGRATIONS.md).
@@ -70,7 +70,7 @@ Para começar com um cliente, marque `codex`. Para usar o gerente completo com o
 | --- | --- |
 | `runtime` | Compila o núcleo (Go 1.25+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
 | `indicator` | Inclui o serviço e o [indicador do Cinnamon](RUNTIME.md#indicador-do-cinnamon) com sessões, fila de pesquisas, avisos, backups e integração ao AI Usage Bar. Inicia no login gráfico. |
-| `claude` | Inclui o serviço, instruções e hooks para Claude Code. |
+| `claude` | Inclui o serviço, integra instruções em `~/.claude/CLAUDE.md`, instala as skills em `~/.claude/skills/`, os hooks em `~/.claude/settings.json` e o servidor MCP em `~/.claude.json`. Requer `claude`, Go, GCC e Git. |
 | `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
 | `codex` | Integra instruções em `~/.codex/AGENTS.md` e instala as skills em `~/.codex/skills/`. Preserva o gerente completo já instalado. |
 | `herdr` | Instala no Codex o [gerente completo](adapters/herdr/gerente/HERDR.md), quatro perfis auxiliares e `~/.local/bin/herdr-delegate`. Requer `hc` em `~/.local/bin/` e Zsh em `/usr/bin/zsh`. |
@@ -78,7 +78,7 @@ Para começar com um cliente, marque `codex`. Para usar o gerente completo com o
 | `appearance` | Aplica tema escuro, som, fonte e espaçamento em `~/.config/herdr-app/settings.json`. |
 | `memory` | Aplica idioma inglês e limites de consolidação em `~/.local/share/ai-memory/config.toml`. O serviço, os hooks e as seis skills são geridos pelo [AI Memory](INTEGRATIONS.md#ai-memory). |
 | `tray` | Integra o painel do Cinnamon ao AI Usage Bar 1.48.1. Com `indicator`, o consumo aparece no menu do robô. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
-| `providers` | Desativa Z.ai, OpenRouter e Anthropic em `~/.config/ai-usagebar/config.toml`. |
+| `providers` | Desativa Z.ai e OpenRouter em `~/.config/ai-usagebar/config.toml`. |
 | `qwen` | Instala `~/.local/bin/qwen`, a CLI e sua documentação em `~/.local/share/agent-kit/qwen/`. Veja [como preparar o servidor e os pesos](tools/qwen/README.md). |
 
 Os destinos respeitam `CODEX_HOME`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `AI_MEMORY_DATA_DIR` e `ZDOTDIR` quando definidos. Confira os caminhos na prévia. O instalador recusa destinos fora da pasta pessoal ou que passem por links simbólicos.
@@ -147,10 +147,12 @@ Em um chat simples, cole a saída de `render gerente` e peça, por exemplo, “A
 | --- | --- |
 | `portable` (padrão) | `INSTRUCTIONS.md` e `skills/` sem seleção de modelo ou dependência de um cliente |
 | `codex` | `AGENTS.md`, skills e metadados para ativação explícita do gerente |
+| `claude` | `CLAUDE.md` e skills, com o gerente apenas por chamada explícita |
 | `herdr` | Gerente com automação para Codex, referências, testes, perfis auxiliares, lançador e trecho de Zsh |
 
 ~~~sh
 python3 kit.py export dist/codex --profile codex
+python3 kit.py export dist/claude --profile claude
 python3 kit.py export dist/herdr --profile herdr
 ~~~
 
@@ -164,6 +166,7 @@ O [catálogo](catalog.toml) registra as versões observadas e as dependências d
 | --- | --- |
 | AI Memory | [Preferências selecionadas](adapters/ai-memory/preferences.toml) e inventário das seis skills, hooks e MCP |
 | AI Usage Bar | [Extensão para o painel do Cinnamon](extensions/usagebar) com resumo de consumo e atalhos no indicador |
+| Claude Code | [Instruções do serviço](adapters/runtime/instructions.md), skills, hooks e MCP |
 | Codex | [Metadados e quatro perfis auxiliares](adapters/codex), inventário dos plugins e servidores MCP |
 | Herdr | [Automação de delegação, integração com Zsh e preferências visuais](adapters/herdr) |
 

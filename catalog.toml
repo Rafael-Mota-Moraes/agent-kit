@@ -42,6 +42,13 @@ mcp = ["ai-memory", "sentry", "penpot", "node_repl"]
 bundled = ["codex-app-tools", "browser", "unified-computer-use", "visualize", "plan"]
 runtime = ["documents", "pdf", "spreadsheets", "presentations", "template-creator"]
 
+[claude]
+name = "Claude Code"
+version = "2.1.358"
+source = "https://github.com/anthropics/claude-code"
+local = ["adapters/runtime/instructions.md"]
+external = ["claude"]
+
 [mattpocock]
 name = "Matt Pocock Skills"
 version = "1.3.2"

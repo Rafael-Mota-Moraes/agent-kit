@@ -83,8 +83,27 @@ def configs(plan, home, clients, binary, removing=False):
     if "codex" in clients:
         edit(codex / "hooks.json", lambda old: hooks(old, "codex"))
         edit(codex / "config.toml", mcp)
+    def claude_mcp(text):
+        data = json.loads(text or "{}")
+        servers = data.get("mcpServers", {})
+        item = {"type": "stdio", "command": cmd, "args": ["mcp"], "env": {}}
+        current = servers.get(SERVER)
+        if removing:
+            if current != item:
+                return text
+            del servers[SERVER]
+        elif current == item:
+            return text
+        elif current is not None:
+            raise ValueError("Servidor agent_kit existente preservado em ~/.claude.json.")
+        else:
+            data.setdefault("mcpServers", {})[SERVER] = item
+        return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
     if "claude" in clients:
         edit(folder / "settings.json", lambda old: hooks(old, "claude"))
+        # O Claude Code guarda os servidores MCP do usuário fora de ~/.claude.
+        edit(home / ".claude.json", claude_mcp)
 
 
 def indicator_files(binary, config, data):

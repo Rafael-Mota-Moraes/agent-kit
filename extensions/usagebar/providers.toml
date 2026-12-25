@@ -4,6 +4,3 @@ enabled = false
 
 [openrouter]
 enabled = false
-
-[anthropic]
-enabled = false

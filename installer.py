@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import os
 from pathlib import Path
 import shlex
@@ -34,10 +35,10 @@ ITEMS = (
     Item("appearance", "Herdr · aparência", "Aplica o tema escuro e ajustes de som, fonte e espaçamento do terminal.", ("herdr-app",)),
     Item("memory", "AI Memory · preferências", "Aplica idioma inglês e limites de consolidação. Não ativa serviço, coleta ou hooks.", ("ai-memory",)),
     Item("tray", "AI Usage Bar · painel de consumo", "Integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar",)),
-    Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai, OpenRouter e Anthropic nas preferências pessoais.", ("ai-usagebar",)),
+    Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai e OpenRouter nas preferências pessoais.", ("ai-usagebar",)),
     Item("qwen", "Qwen · comando local", "Instala o comando qwen, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
     Item("runtime", "Memória e coordenação · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
-    Item("claude", "Claude Code · integração", "Instala os hooks e instruções de memória e coordenação.", ("claude",)),
+    Item("claude", "Claude Code · integração", "Instala regras, skills, hooks e o MCP. Inclui o serviço local.", ("claude", "go", "git", "gcc")),
     Item("indicator", "Agent Kit · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
 )
 KEYS = {item.key for item in ITEMS}
@@ -68,9 +69,17 @@ def tray(plan, bindir, temp):
     plan.add(bindir / launcher.name, target.read_bytes(), executable=True)
 
 
-def install_skills(plan, source, target, *, codex=None, full=False):
+def install_skills(plan, source, target, *, codex=None, claude=None, full=False):
     bundled = set(kit.catalog()["mattpocock"]["skills"])
     plugin = False
+    if claude:
+        settings = claude / "settings.json"
+        plan.check(settings)
+        if settings.is_file():
+            # Como no Codex, uma desativação explícita também vale para a cópia avulsa.
+            plugin = "mattpocock-skills@mattpocock" in json.loads(settings.read_text()).get("enabledPlugins", {})
+        if plugin:
+            plan.notes.append("Matt Pocock gerido pelo plugin do Claude Code. Sem cópias duplicadas.")
     if codex:
         config = codex / "config.toml"
         plan.check(config)
@@ -129,6 +138,12 @@ def prepare(selected, home, temp, args=None):
         install_skills(plan, folder / "skills", codex / "skills", codex=codex, full=full)
         if "codex" in selected:
             plan.copy(folder / "AGENTS.md", codex / "AGENTS.md", append_block)
+    if "claude" in selected:
+        folder = temp / "claude"
+        kit.build(folder, "claude")
+        claude = home / ".claude"
+        install_skills(plan, folder / "skills", claude / "skills", claude=claude)
+        plan.copy(folder / "CLAUDE.md", claude / "CLAUDE.md", append_block)
     if "herdr" in selected and not (bindir / "hc").is_file():
         plan.notes.append("O lançador herdr-delegate requer ~/.local/bin/hc.")
     if "zsh" in selected:
