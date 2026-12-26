@@ -6,7 +6,7 @@ sessões, reservar arquivos e retomar o trabalho em outro cliente.
 
 ## Instalação
 
-Requer Git, Python 3.11+, Go 1.25+ com CGO, GCC e systemd de usuário para
+Requer Git, Python 3.11+, Go 1.26+ com CGO, GCC e systemd de usuário para
 inicialização automática. O primeiro build pode baixar módulos fixados em
 `go.sum`. Não precisa de Docker nem de servidor de modelos local.
 

@@ -68,7 +68,7 @@ Para começar com um cliente, marque `codex`. Para usar o gerente completo com o
 
 | Opção | O que muda nos caminhos padrão |
 | --- | --- |
-| `runtime` | Compila o núcleo (Go 1.25+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
+| `runtime` | Compila o núcleo (Go 1.26+, GCC e CGO), prepara o serviço systemd de usuário e integra os clientes selecionados. |
 | `indicator` | Inclui o serviço e o [indicador do Cinnamon](RUNTIME.md#indicador-do-cinnamon) com sessões, fila de pesquisas, avisos, backups e integração ao AI Usage Bar. Inicia no login gráfico. |
 | `claude` | Inclui o serviço, integra instruções em `~/.claude/CLAUDE.md`, instala as skills em `~/.claude/skills/`, os hooks em `~/.claude/settings.json` e o servidor MCP em `~/.claude.json`. Requer `claude`, Go, GCC e Git. |
 | `portable` | Copia `INSTRUCTIONS.md` e `skills/` para `~/.local/share/agent-kit/portable/`, sem escolher cliente ou modelo. |
@@ -77,7 +77,7 @@ Para começar com um cliente, marque `codex`. Para usar o gerente completo com o
 | `zsh` | Adiciona a função `codex` a `~/.zshenv` para os terminais do Herdr. Abra um novo terminal para usá-la. |
 | `appearance` | Aplica tema escuro, som, fonte e espaçamento em `~/.config/herdr-app/settings.json`. |
 | `memory` | Aplica idioma inglês e limites de consolidação em `~/.local/share/ai-memory/config.toml`. O serviço, os hooks e as seis skills são geridos pelo [AI Memory](INTEGRATIONS.md#ai-memory). |
-| `tray` | Integra o painel do Cinnamon ao AI Usage Bar 1.48.1. Com `indicator`, o consumo aparece no menu do robô. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
+| `tray` | Integra o painel do Cinnamon ao AI Usage Bar 1.48.1 ou 1.63.0. Com `indicator`, o consumo aparece no menu do robô. Requer o painel instalado ou o [código-fonte da versão compatível](INTEGRATIONS.md#ai-usage-bar). |
 | `providers` | Desativa Z.ai e OpenRouter em `~/.config/ai-usagebar/config.toml`. |
 | `qwen` | Instala `~/.local/bin/qwen`, a CLI e sua documentação em `~/.local/share/agent-kit/qwen/`. Veja [como preparar o servidor e os pesos](tools/qwen/README.md). |
 
@@ -127,7 +127,7 @@ O instalador atualiza blocos delimitados em `AGENTS.md` e `.zshenv` e preserva c
 | `Repository not found` ao clonar | Confira se a conta autenticada no Git tem acesso ao repositório privado. Se já usa GitHub CLI com essa conta, pode clonar com `gh repo clone Rafael-Mota-Moraes/agent-kit`. |
 | Python incompatível ou Git ausente | Confira `python3 --version` e `git --version`. Use Python 3.11 ou mais recente e um clone Git, pois a exportação lê a lista de arquivos versionados. |
 | Apareceu uma lista numerada | Use os números ou amplie o terminal para pelo menos 50 colunas e 12 linhas. A lista também funciona sem suporte a `curses`. |
-| Falta o painel Cinnamon | Defina `USAGEBAR_SRC` com a pasta do código-fonte do AI Usage Bar 1.48.1, que contém `linux-mint/`, ou desmarque `tray` e prossiga com os demais itens. |
+| Falta o painel Cinnamon | Defina `USAGEBAR_SRC` com a pasta do código-fonte do AI Usage Bar 1.63.0, que contém `linux-mint/`, ou desmarque `tray` e prossiga com os demais itens. |
 | Conflito na função `codex` ou na configuração | Confira o arquivo indicado e desmarque a opção em conflito para instalar as demais. Compare o trecho em [codex.zsh](adapters/herdr/codex.zsh) antes de combiná-lo com uma função sua. |
 | `git pull --ff-only` recusado | Confira a branch e o histórico local. Se as versões divergiram, resolva a divergência antes de reinstalar. |
 

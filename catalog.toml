@@ -19,7 +19,7 @@ external = ["ai-usagebar", "linux-mint/ai-usagebar-tray", "tray_model.py", "GTK 
 
 [codex]
 name = "Codex"
-version = "0.179.0"
+version = "0.180.0"
 source = "https://github.com/openai/codex"
 local = ["adapters/codex", "adapters/herdr/codex.zsh"]
 external = ["codex", "plugins da OpenAI"]

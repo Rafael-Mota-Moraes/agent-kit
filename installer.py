@@ -34,7 +34,7 @@ ITEMS = (
     Item("zsh", "Herdr · integração com Zsh", "Acrescenta a função codex ao .zshenv para terminais do Herdr.", ("hc", "codex", "zsh")),
     Item("appearance", "Herdr · aparência", "Aplica o tema escuro e ajustes de som, fonte e espaçamento do terminal.", ("herdr-app",)),
     Item("memory", "AI Memory · preferências", "Aplica idioma inglês e limites de consolidação. Não ativa serviço, coleta ou hooks.", ("ai-memory",)),
-    Item("tray", "AI Usage Bar · painel de consumo", "Integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou USAGEBAR_SRC.", ("ai-usagebar",)),
+    Item("tray", "AI Usage Bar · painel de consumo", "Integra o painel ao robô quando ativo. Requer o painel Cinnamon 1.48.1 ou 1.63.0, ou USAGEBAR_SRC.", ("ai-usagebar",)),
     Item("providers", "AI Usage Bar · provedores", "Desativa Z.ai e OpenRouter nas preferências pessoais.", ("ai-usagebar",)),
     Item("qwen", "Qwen · comando local", "Instala o comando qwen, sem baixar pesos ou trocar o modelo.", ("llama-server",)),
     Item("runtime", "Memória e coordenação · serviço local", "Compila em Go, instala serviço, palácio e integra os clientes selecionados.", ("go", "git", "gcc")),
@@ -42,6 +42,13 @@ ITEMS = (
     Item("indicator", "Agent Kit · bandeja do Cinnamon", "Inclui o serviço e mostra o estado no painel ao entrar no Cinnamon.", ("go", "git", "gcc")),
 )
 KEYS = {item.key for item in ITEMS}
+# ai-usagebar-tray original → resultado com tray.patch. O tray_model.py é igual nas duas versões.
+TRAY_PANELS = {
+    "f771a4b5b3bb1a07b88298f5ceb12afa17f3af43f8079a35ac86e519a3079b4b":  # 1.48.1
+        "a61ad719ee4799e814209ffe2258ec979113f9202ae02edc1e1678e34598de2e",
+    "c7c062fc453ec820fc601106837ebd735ce794e600c31ec6e41d6546ad40af4c":  # 1.63.0
+        "f338a683ad80dc990b61a937500fb2056001080643962b90ad1dc109b87415d6",
+}
 
 
 def tray(plan, bindir, temp):
@@ -51,19 +58,19 @@ def tray(plan, bindir, temp):
     launcher = base / "ai-usagebar-tray"
     model = base / "tray_model.py"
     if not launcher.is_file() or not model.is_file():
-        raise ValueError("Falta o painel Cinnamon. Defina USAGEBAR_SRC com os fontes do AI Usage Bar 1.48.1 ou desmarque tray.")
+        raise ValueError("Falta o painel Cinnamon. Defina USAGEBAR_SRC com os fontes do AI Usage Bar 1.63.0 ou desmarque tray.")
     target = temp / launcher.name
     shutil.copyfile(launcher, target)
     digest = sha256(target.read_bytes()).hexdigest()
-    if digest == "f771a4b5b3bb1a07b88298f5ceb12afa17f3af43f8079a35ac86e519a3079b4b":
+    if digest in TRAY_PANELS:
         subprocess.run(["git", "apply", extension / "tray.patch"], cwd=temp, check=True)
     elif digest == "dd2681b3b41a141e3121e3adb199903f13101f1286cdb6b4b94d64cf33a85127":
         # Migra o painel já integrado que só publicava com XApp.
         target.write_bytes(target.read_bytes().replace(
             b"share_usage(self) if self.xapp_icon else None", b"share_usage(self)"))
-    if (sha256(target.read_bytes()).hexdigest() != "a61ad719ee4799e814209ffe2258ec979113f9202ae02edc1e1678e34598de2e" or
+    if (sha256(target.read_bytes()).hexdigest() not in TRAY_PANELS.values() or
             sha256(model.read_bytes()).hexdigest() != "aecbd919fa05149ee3eb9b9c3e63cf7d40cea61fe603742bd29a164ba00fda72"):
-        raise ValueError("Painel diferente da versão 1.48.1. Confira USAGEBAR_SRC ou desmarque tray.")
+        raise ValueError("Painel diferente das versões 1.48.1 e 1.63.0. Confira USAGEBAR_SRC ou desmarque tray.")
     plan.copy(model, bindir / model.name)
     plan.copy(extension / "ai_usagebar_kit.py", bindir / "ai_usagebar_kit.py")
     plan.add(bindir / launcher.name, target.read_bytes(), executable=True)

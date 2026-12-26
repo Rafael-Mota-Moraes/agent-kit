@@ -17,7 +17,7 @@ recuperar essas instruções.
 
 ## AI Usage Bar
 
-A [extensão](extensions/usagebar) integra o painel de consumo ao indicador do Agent Kit. O painel base e `tray_model.py` vêm de [AI Usage Bar 1.48.1](https://github.com/akitaonrails/ai-usagebar). A [licença do projeto original](extensions/usagebar/LICENSE.upstream) acompanha o patch.
+A [extensão](extensions/usagebar) integra o painel de consumo ao indicador do Agent Kit. O painel base e `tray_model.py` vêm de [AI Usage Bar](https://github.com/akitaonrails/ai-usagebar), nas versões 1.48.1 ou 1.63.0. A [licença do projeto original](extensions/usagebar/LICENSE.upstream) acompanha o patch.
 
 No Cinnamon, mantenha a inicialização automática dos dois programas. Com
 `./install.sh indicator tray`, o AI Usage Bar publica o resumo e os comandos
@@ -25,7 +25,7 @@ de painel, atualização e terminal no barramento D-Bus da sessão. O ícone
 separado fica oculto quando o robô assume o menu. Se apenas um dos dois
 estiver ativo, ele continua funcionando sozinho.
 
-Para montar uma cópia separada, defina `USAGEBAR_SRC` com a raiz dos fontes dessa versão e rode a partir da raiz do kit.
+Para montar uma cópia separada, defina `USAGEBAR_SRC` com a raiz dos fontes de uma dessas versões e rode a partir da raiz do kit.
 
 ~~~sh
 (
